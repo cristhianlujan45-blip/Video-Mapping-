@@ -110,7 +110,9 @@ await test("spoutsend.exe real: envía y recibe por Spout (Windows)", async () =
   let exe;
   try { exe = (await buildSpout({ log: true })).exe; }
   catch (e) { if (e.code === "NO_COMPILER" && !process.env.CI) { console.log("    (se omite: " + e.message + ")"); return; } throw e; }
-  const out = execFileSync(exe, ["--selftest"], { encoding: "utf8", timeout: 60000 });
+  let out;
+  try { out = execFileSync(exe, ["--selftest"], { encoding: "utf8", timeout: 60000 }); }
+  catch (e) { throw new Error(`spoutsend --selftest terminó con ${e.status}: ${String(e.stdout || "").trim()} ${String(e.stderr || "").trim()}`); }
   console.log("    " + out.trim());
   assert.match(out, /SELFTEST OK 64x32 diff=0 listed=1/);
   // Y el mismo camino que la app: proceso, fotogramas por stdin, cierre limpio.

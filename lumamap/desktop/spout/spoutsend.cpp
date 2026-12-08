@@ -95,17 +95,29 @@ static int runSelftest() {
   if (!tx.SendImage(img.data(), w, h)) { printf("ERR selftest: no se pudo enviar\n"); return 3; }
   if (!rx.OpenDirectX11()) { printf("ERR selftest: el receptor no abre DirectX 11\n"); return 2; }
   rx.SetReceiverName(name);
-  bool ok = false;
-  for (int i = 0; i < 100 && !ok; i++) {
+  // 1) Encontrar el sender. Al encontrarlo, ReceiveImage avisa (IsUpdated) sin copiar: hay que
+  //    llamar a IsUpdated() para que la siguiente vuelta ya copie.
+  bool connected = false;
+  for (int i = 0; i < 100 && !connected; i++) {
     tx.SendImage(img.data(), w, h);
-    if (rx.ReceiveImage(got.data(), w, h) && rx.IsConnected() && rx.GetSenderWidth() == w) ok = true;
-    if (!ok) Sleep(20);
+    if (rx.ReceiveImage(got.data(), w, h)) {
+      rx.IsUpdated();
+      connected = rx.IsConnected() && rx.GetSenderWidth() == w && rx.GetSenderHeight() == h;
+    }
+    if (!connected) Sleep(20);
   }
-  if (!ok) { printf("ERR selftest: el receptor no encontró el sender\n"); return 4; }
-  // ReceiveImage devuelve RGBA (lo mismo que se mandó); se repite una vez por si el primero era viejo.
-  tx.SendImage(img.data(), w, h); Sleep(20); rx.ReceiveImage(got.data(), w, h);
-  size_t diff = 0;
-  for (size_t k = 0; k < img.size(); k++) if (abs((int)img[k] - (int)got[k]) > 1) diff++;
+  if (!connected) { printf("ERR selftest: el receptor no encontró el sender\n"); return 4; }
+  // 2) Recibir: el receptor lee con dos texturas que se turnan (llega con un fotograma de retraso),
+  //    así que se mandan varios hasta que llega la imagen entera.
+  size_t diff = img.size();
+  for (int k = 0; k < 20 && diff; k++) {
+    tx.SendImage(img.data(), w, h);
+    Sleep(15);
+    if (!rx.ReceiveImage(got.data(), w, h)) continue;
+    if (rx.IsUpdated()) continue;
+    diff = 0;
+    for (size_t q = 0; q < img.size(); q++) if (abs((int)img[q] - (int)got[q]) > 1) diff++;
+  }
   const std::vector<std::string> list = tx.GetSenderList();
   bool listed = false;
   for (const auto& s : list) if (s == name) listed = true;
