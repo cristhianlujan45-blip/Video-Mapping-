@@ -1,5 +1,5 @@
 // web/js/ai/academy.js
-// ACADEMIA DE VIDEO MAPPING: 12 niveles, un paso cada vez («PASO 2/5»).
+// ACADEMIA DE VIDEO MAPPING: 24 capítulos, un paso cada vez («PASO 2/5»).
 // Cada paso dice UNA cosa y espera a que el usuario la haga de verdad en la
 // app (se comprueba el estado real del proyecto), luego pasa al siguiente.
 // Funciona sin IA. El progreso se guarda en este equipo.
@@ -211,8 +211,38 @@ LEVELS.push(
     { text: "¡Ya sabes usar los nodos! Sigue añadiendo con ＋: mezclas, 3D, partículas, tu cámara… Cuando quieras todo el poder de TouchDesigner (expresiones, subredes, Python), pulsa «🔧 Modo pro»: el capítulo 19 te lo enseña.", info: true },
   ] },
 );
+// Empezar bien: proyecto con nombre, animaciones con forma y varias pantallas (mosaico).
+const startOpen = () => typeof document !== "undefined" && !!document.querySelector("#modal.show .start");
+const srcKey = (app, s) => { const l = currentScene(app.S.project).looks[s.id]; return JSON.stringify([l?.source?.type, l?.source?.gen, l?.source?.mediaId, l?.source?.shaderId, l?.source?.color]); };
+LEVELS.push(
+  { level: 22, title: "Tu proyecto: nombre y plantilla", steps: [
+    { text: "Cada trabajo es un «proyecto» con su nombre. Abre ☰ (arriba a la izquierda) y toca «Nuevo proyecto».", target: '#top [data-act="menu"]', check: () => startOpen(), doIt: (app) => { app.actions.newProject(); } },
+    { text: "Arriba escribe el nombre (por ejemplo «Fiesta de Ana») y abajo toca con qué empezar: «Pantalla» es lo más sencillo.", target: "#modal .start-name input",
+      start: (app) => ({ p: app.S.project }), check: (app, b) => app.S.project !== b.p && !startOpen() },
+    { text: "El nombre sale arriba a la izquierda: tócalo para cambiarlo. Se guarda solo, y al empezar otro el anterior queda en ☰ → «Abrir proyecto» y en «Nuevo proyecto» → «O sigue con uno guardado».", target: "#projName", info: true },
+  ] },
+  { level: 23, title: "Animaciones con forma (círculo, corazón, estrella…)", steps: [
+    { text: "Toca fuera de las superficies (nada elegido) y abre «Contenido»: ahí están las animaciones.", target: dock("content"),
+      check: (app) => !app.S.sel && (app.S.tab === "content" || app.S.tab === "anim"), doIt: (app) => { app.select?.(null); app.S.sel = null; app.openTab(null); app.openTab("content"); } },
+    { text: "En «Forma de la animación» elige una forma: corazón, estrella, luna, nube, rayo…", target: { sel: "#panelBody .shapepick .tile", text: "Corazón" },
+      check: (app) => !!app.S.animShape && app.S.animShape !== "rect", doIt: (app) => { app.S.animShape = "heart"; app.renderPanel(); } },
+    { text: "Ahora toca una animación: se crea ya recortada con esa forma.", start: (app) => ({ n: app.S.project.surfaces.length }),
+      check: (app, b) => app.S.project.surfaces.length > b.n && sel(app)?.type === "poly" },
+    { text: "¿Otra forma sin perder la animación? Con la superficie elegida, en «Contenido» abre «🔷 Forma» y toca otra (por ejemplo «Estrella»).", start: (app) => ({ s: sig(sel(app)) }),
+      check: (app, b) => !!sel(app) && sig(sel(app)) !== b.s, doIt: (app) => app.actions.setShape("star") },
+    { text: "¡Hecho! Todas las formas están también en «Añadir» → Superficies y en la pestaña «Forma». Después arrastra los puntos para ajustarla a la pared.", info: true },
+  ] },
+  { level: 24, title: "Algo distinto en cada pantalla (mosaico)", steps: [
+    { text: "Con un solo HDMI y un controlador de videowall puedes mandar algo distinto a cada pantalla. Abre «Proyectar».", target: "#btnProject", check: (app) => app.S.tab === "output", doIt: openT("output") },
+    { text: "Abre «🧩 Varias pantallas con un solo HDMI» y elige «2 lado a lado»: cada pantalla recibe su superficie.", target: { sel: "#panelBody details > summary", text: "un solo HDMI" },
+      check: (app) => !!app.S.project.settings.output.mosaic, doIt: (app) => { app.edit(() => { app.S.project.settings.output.mosaic = "2x1"; }); app.actions.splitScreens(2); app.actions.setViewScreen(1); app.renderPanel(); } },
+    { text: "Arriba del lienzo toca P2 y ponle otra animación, una foto o un video: cada pantalla con lo suyo.", target: "#scrbar",
+      check: (app) => { const vis = app.S.project.surfaces.filter(s => !s.hidden); const p1 = vis.filter(s => s.screen === 1).map(s => srcKey(app, s)); const p2 = vis.filter(s => s.screen === 2).map(s => srcKey(app, s)); return p1.length > 0 && p2.length > 0 && p2.some(k => !p1.includes(k)); } },
+    { text: "«Identificar pantallas» muestra P1, P2… unos segundos en cada una, para saber cuál es cuál. ¡Listo!", info: true },
+  ] },
+);
 /** El curso completo, en el orden recomendado (cada número es un capítulo de LEVELS). */
-export const COURSE = [13, 1, 14, 2, 3, 4, 15, 10, 16, 6, 7, 11, 21, 19, 20, 12, 9, 8, 17, 5, 18];
+export const COURSE = [13, 22, 1, 23, 14, 2, 3, 4, 15, 10, 16, 6, 7, 11, 21, 19, 20, 12, 9, 8, 17, 5, 24, 18];
 
 const KEY = "lumamap:academy", CUR = "lumamap:academyCur";
 export class Academy {

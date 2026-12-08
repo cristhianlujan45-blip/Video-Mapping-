@@ -525,7 +525,7 @@ await test("tutorial con Luma: actividades reales, resalta el botón, ocultar/vo
   await page.locator("#panelBody .item", { hasText: "Modo tutorial: aprende paso a paso" }).click();
   const card = page.locator("#academyCard");
   await card.locator(".coachtext", { hasText: "Soy Luma" }).waitFor();
-  assert.match(await card.textContent(), /capítulo 1\/21: Conoce LumaMap/);
+  assert.match(await card.textContent(), /capítulo 1\/24: Conoce LumaMap/);
   await card.getByRole("button", { name: "Siguiente ▶" }).click();
   await card.locator(".coachtext", { hasText: "☰ es el menú" }).waitFor();
   // Resalta el botón que hay que tocar; hacerlo de verdad pasa solo al siguiente paso.
@@ -561,7 +561,7 @@ await test("tutorial con Luma: actividades reales, resalta el botón, ocultar/vo
   // Capítulos: cualquiera, cuando quieras.
   await card.getByRole("button", { name: "📚 Capítulos" }).click();
   await page.locator("#modal .coachlist .lesson").first().waitFor();
-  assert.equal(await page.locator("#modal .coachlist .lesson").count(), 21);
+  assert.equal(await page.locator("#modal .coachlist .lesson").count(), 24);
   await page.locator("#modal .coachlist .lesson", { hasText: "3D: mapping sobre objetos" }).click();
   await card.locator(".coachtext", { hasText: "pestaña «3D»" }).waitFor();
   // Salir y «Continuar» vuelve al mismo sitio.
@@ -572,6 +572,35 @@ await test("tutorial con Luma: actividades reales, resalta el botón, ocultar/vo
   await card.getByTitle(/Salir del tutorial/).click();
   await card.waitFor({ state: "detached" });
   await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); });
+});
+await test("tutorial: botón 🎓 arriba y capítulos de nuevo proyecto, animaciones con forma y mosaico", async () => {
+  const keep = await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); return JSON.parse(JSON.stringify(a.S.project)); });
+  await page.locator('#top [data-act="tutorial"]').click();
+  const card = page.locator(".coach");
+  await card.waitFor();
+  const step = () => page.evaluate(() => window.__lumamap.academy.cur?.i ?? -1);
+  // Capítulo 23: forma → animación → cambiar la forma.
+  await page.evaluate(() => window.__lumamap.academy.start(23));
+  await card.locator(".coachtext", { hasText: "nada elegido" }).waitFor();
+  await page.evaluate(() => { const a = window.__lumamap; a.select(null); a.openTab(null); a.openTab("content"); });
+  await page.waitForFunction(() => window.__lumamap.academy.cur.i === 1);
+  await page.locator("#panelBody .shapepick .tile", { hasText: "Corazón" }).click();
+  await page.waitForFunction(() => window.__lumamap.academy.cur.i === 2);
+  await page.locator("#panelBody .tiles .tile:not(.shapepick .tile)").first().click();
+  await page.waitForFunction(() => window.__lumamap.academy.cur.i === 3);
+  await page.evaluate(() => window.__lumamap.actions.setShape("star"));
+  await page.waitForFunction(() => window.__lumamap.academy.cur.i === 4);
+  // Capítulo 24: mosaico con algo distinto en P2.
+  await page.evaluate(() => window.__lumamap.academy.start(24));
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.openTab("output"); });
+  await page.waitForFunction(() => window.__lumamap.academy.cur.i === 1);
+  await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).locator("summary").click();
+  await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).locator("button", { hasText: "2 lado a lado" }).click();
+  await page.waitForFunction(() => window.__lumamap.academy.cur.i === 2);
+  await page.evaluate(() => { const a = window.__lumamap; a.actions.editScreen(2); const L = a.lookSel(); a.edit(() => { L.source = { type: "gen", gen: "plasma", color: "#ff0000", color2: "#0000ff" }; }); });
+  await page.waitForFunction(() => window.__lumamap.academy.cur.i === 3);
+  assert.ok(await step() === 3);
+  await page.evaluate((keep) => { const a = window.__lumamap; a.academy.stop(); a.edit(() => { a.S.project.settings.output.mosaic = ""; }); a.actions.setViewScreen?.(0); a.setProject(keep); a.S.animShape = "rect"; a.openTab(null); }, keep);
 });
 await test("redes de nodos (como TouchDesigner): crear con Tab, cables, expresión, bypass, copiar/pegar, deshacer, 3D movido por el cuerpo, exportar a LumaMap y proyectar", async () => {
   await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); if (!a.S.project.surfaces.length) a.actions.addShape("rect"); });
@@ -2883,6 +2912,7 @@ await test("Nuevo proyecto: se le pone nombre, plantillas por categorías y abri
   const keptName = await page.evaluate(() => window.__npKeep.name);
   await dlg.locator(".start-name input").fill("Boda Ana y Luis");
   await dlg.locator(".tile", { hasText: "Fachada" }).click();
+  await page.waitForFunction(() => window.__lumamap.S.project.name === "Boda Ana y Luis");
   const r = await page.evaluate(() => { const a = window.__lumamap; return { name: a.S.project.name, n: a.S.project.surfaces.length, top: document.querySelector("#projName").textContent }; });
   assert.deepEqual([r.name, r.top], ["Boda Ana y Luis", "Boda Ana y Luis"]); assert.ok(r.n > 1);
   // El anterior se guardó solo: sale en «recientes» y se vuelve a él.

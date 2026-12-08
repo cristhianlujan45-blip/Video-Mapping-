@@ -230,6 +230,24 @@ GPU muestra «no disponible» si Windows no lo expone.
   con el fader A⟷B o pulsas GO para fundir (corte, ½ s … 8 s). GO todas, todas al
   azar y mezcla automática al ritmo cada 4/8/16/32 golpes. Atajos: Enter = GO
   todas, Shift+Enter = todas al azar, Z = siguiente al azar, X = GO.
+- **Inicio y Nuevo proyecto**: al abrir LumaMap (y en ☰ → «Nuevo proyecto») escribes el **nombre
+  del proyecto** («Mi proyecto 1», «Mi proyecto 2»… si no pones otro) y eliges con qué empezar,
+  por categorías: **Empezar rápido** (Pantalla, Animación con forma, Dibujar en la pared, Vacío),
+  **Objetos y edificios** (Cubo 3D, Fachada, Escenario) y **Especiales** (Varias pantallas,
+  Holograma). Abajo, los proyectos guardados para seguir con uno. El anterior se guarda solo.
+  El nombre sale arriba a la izquierda; tócalo para cambiarlo. El menú ☰ va por orden:
+  1 · Proyecto, 2 · Aprender, 3 · Crear, 4 · Grabar, Conexiones, Referencia, Modo profesional y Sistema.
+- **🔷 Animaciones con forma**: en Animaciones (Contenido sin nada elegido) eliges una de **20 formas**
+  (rectángulo, círculo, triángulo, hexágono, estrella, rombo, óvalo, redondeado, pentágono, octágono,
+  estrella de 6, corazón, luna, nube, gota, rayo, flecha, cruz, semicírculo, trapecio, bocadillo) y
+  al tocar una animación se crea ya recortada con esa forma. Con una superficie elegida,
+  «🔷 Forma» (en Contenido y en la pestaña Forma) la cambia sin perder lo que tiene dentro.
+  Categorías de animaciones con nombres claros: 🔥 Las más vistas, 🎵 Bailan con la música,
+  🔷 Figuras y geometría, 🌀 Abstractas, 💜 Neón y retro, 💡 Luces y láseres, 🎉 Fiesta,
+  🌿 Naturaleza, 🌌 Espacio y 📐 Para calibrar.
+- **🎓 Modo tutorial**: botón «🎓 Tutorial» arriba (y en el inicio y en ☰ → 2 · Aprender). 24
+  capítulos cortos con actividades que se comprueban solas, entre ellos «Tu proyecto: nombre y
+  plantilla», «Animaciones con forma» y «Algo distinto en cada pantalla (mosaico)». Funciona sin IA.
 - **Varias pantallas (P1-P4)**: cada superficie elige por qué salida sale; cada
   pantalla se enciende/apaga por separado y tiene su brillo, estrobo y efecto
   (blanco y negro, invertir, sepia, colores vivos, arcoíris, desenfoque…). En

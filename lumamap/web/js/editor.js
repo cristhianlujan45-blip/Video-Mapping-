@@ -2997,6 +2997,8 @@ function buildChrome() {
   if (ndb) ndb.innerHTML = icon("layers") + "<span>Nodos</span>";
   const nwb = document.querySelector('[data-act="news"]');
   if (nwb) nwb.innerHTML = "✨<span>Novedades</span>";
+  const tub = document.querySelector('[data-act="tutorial"]');
+  if (tub) tub.innerHTML = "🎓<span>Tutorial</span>";
   document.querySelectorAll("#top [data-act]").forEach(b => b.addEventListener("click", () => {
     const a = b.dataset.act;
     if (a === "menu") openTab("menu");
@@ -3010,6 +3012,7 @@ function buildChrome() {
     else if (a === "gif") A.searchGifs();
     else if (a === "nodes") app.openNetwork();
     else if (a === "news") openNews(app);
+    else if (a === "tutorial") app.startTutorial?.();
     else if (a === "record") A.record();
   }));
   buildDock();

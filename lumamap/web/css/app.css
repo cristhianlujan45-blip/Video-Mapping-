@@ -758,10 +758,10 @@ h3.sub{font-size:12px;color:var(--dim);margin:10px 0 4px;text-transform:uppercas
 .netoutstat { color: var(--dim); }
 .gpuguard{border:1px solid #ffb020;border-radius:8px;padding:6px 8px;margin:6px 0;background:color-mix(in srgb,#ffb020 10%,transparent);} .gpuguard b{color:#ffb020;font-size:13px;}
 /* Barra de arriba: «Nodos» y «Novedades» (en pantallas estrechas solo el icono / dentro de ☰). */
-#top .tb.nodesbtn, #top .tb.newsbtn{width:auto;padding:0 10px;gap:6px;display:flex;align-items:center;font-weight:600;font-size:13px;}
-@media (max-width:900px){ #top .tb.nodesbtn span, #top .tb.newsbtn span{display:none;} }
-@media (max-width:700px){ #top .tb.nodesbtn, #top .tb.newsbtn{display:none;} }
-@media (max-height:520px) and (orientation:landscape){ #top .tb.nodesbtn, #top .tb.newsbtn{display:none;} }
+#top .tb.tutbtn, #top .tb.nodesbtn, #top .tb.newsbtn{width:auto;padding:0 10px;gap:6px;display:flex;align-items:center;font-weight:600;font-size:13px;}
+@media (max-width:900px){ #top .tb.tutbtn span, #top .tb.nodesbtn span, #top .tb.newsbtn span{display:none;} }
+@media (max-width:700px){ #top .tb.tutbtn, #top .tb.nodesbtn, #top .tb.newsbtn{display:none;} }
+@media (max-height:520px) and (orientation:landscape){ #top .tb.tutbtn, #top .tb.nodesbtn, #top .tb.newsbtn{display:none;} }
 /* Ventana de novedades */
 .news .newsgrp{margin-top:10px;}
 .news .newsgrp h4{margin:6px 0;font-size:14px;}
@@ -1222,3 +1222,6 @@ body.stuopen #notices{z-index:81;}
 .start .start-group > small{display:block;margin:2px 0 6px;}
 .start .list .item{padding:6px 8px;}
 @media (max-width:760px){.start .tiles{grid-template-columns:repeat(2,1fr)!important;}}
+#top .tb.tutbtn{color:var(--acc);}
+body > #academyCard{position:fixed;z-index:25;max-width:260px;}
+@media (max-width:760px){body > #academyCard{max-width:none;}}

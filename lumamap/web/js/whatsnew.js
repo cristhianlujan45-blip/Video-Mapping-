@@ -33,6 +33,8 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["🎓 Modo tutorial siempre a mano", "Botón «🎓 Tutorial» arriba: 24 capítulos cortos, también cómo crear un proyecto con nombre, animaciones con forma y el mosaico. Funciona sin IA.", () => app.startTutorial?.()],
+      ["Inicio y Nuevo proyecto más claros", "Ponle nombre al proyecto y elige con qué empezar por categorías (Empezar rápido, Objetos y edificios, Especiales), o sigue con uno guardado. El menú ☰ va por orden: Proyecto, Aprender, Crear, Grabar…", () => app.actions.newProject()],
       ["🔷 Animaciones con forma", "En Animaciones elige una forma (círculo, triángulo, estrella, corazón, luna, nube, rayo… 20 en total) y toca una animación: se crea ya recortada. Con una superficie elegida, «Forma» la cambia sin perder el contenido.", () => { app.S.sel = null; app.openTab("anim"); }],
       ["Algo distinto en cada pantalla del mosaico", "Elige P1, P2… arriba del lienzo y pon un video, una foto o una animación distinta en cada pantalla. Al encender el mosaico cada una recibe su superficie.", () => goToSection(app, "output", "un solo HDMI")],
       ["Reproducir videos HAP", "Los .mov HAP de Resolume, MadMapper o TouchDesigner (Hap, Hap Alpha, Hap Q, Hap Q Alpha) se importan sin convertir y se reproducen con la tarjeta gráfica, con transparencia y saltos instantáneos.", () => app.actions?.importMedia?.("selected")],

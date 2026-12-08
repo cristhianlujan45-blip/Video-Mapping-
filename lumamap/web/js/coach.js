@@ -148,7 +148,8 @@ export function coachChanged(app) {
 export function coachTick(app) {
   // Con el editor de redes abierto (pantalla completa) la tarjeta va encima de él.
   const card = document.getElementById("academyCard");
-  const host = document.querySelector("#tdws.show") || document.getElementById("stage");
+  // Con «Nuevo proyecto» abierto (capítulo 2), la tarjeta va encima de la ventana.
+  const host = document.querySelector("#tdws.show") || (document.querySelector("#modal.show .start") ? document.body : null) || document.getElementById("stage");
   if (card && host && card.parentElement !== host) host.append(card);
   const st = app.academy?.step;
   if (st?.target && !app.academy.hidden && !hlEls.some(e => e.isConnected)) highlight(st.target);
