@@ -55,7 +55,7 @@ setOnFail(async (name) => {
   if (process.env.SHOTS_DIR) { fs.mkdirSync(process.env.SHOTS_DIR, { recursive: true }); await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `${String(++shotN).padStart(2, "0")}-${name.replace(/[^\w]+/g, "_").slice(0, 60)}.png`) }); }
   // Que un diálogo que quedó abierto no haga fallar también a las pruebas siguientes.
   // (y lo que sigue en marcha solo: VJ, autopiloto de la mesa, LFO; el editor vuelve al frente)
-  await page.evaluate(async () => { const a = window.__lumamap; a?.params?.cancelLearn?.(); for (let i = 0; i < 3; i++) document.getElementById("modal")?._close?.(null); a?.openTab?.(null);
+  await page.evaluate(async () => { const a = window.__lumamap; a?.params?.cancelLearn?.(); for (let i = 0; i < 3; i++) document.getElementById("modal")?._close?.(null); a?.openTab?.(null); a?.academy?.stop?.();
     if (a) { a.actions.vjStop?.(); const P = a.S.project.settings; P.deck.autopilot = 0; P.deck.quantize = "off"; P.deck.cells = {}; P.lfos = []; a.S.compare = null; a.actions.showPattern?.(null); }
     // El espacio 3D abierto sigue dibujando (por software en la CI) y frena a todas las pruebas siguientes.
     if (a?.stage3d) { try { (await import("./js/panels-3d.js")).closeWorkspace(a); } catch {} } }).catch(() => {});
@@ -119,7 +119,9 @@ await test("la ventana de salida recibe el proyecto del editor", async () => {
   try {
     await out.goto(base + "output.html");
     // (la ventana de salida carga sus módulos y compila el sombreador: en una CI lenta tarda más de 5 s)
-    await out.waitForFunction(() => /Cubo 3D/.test(document.querySelector("#hud small")?.textContent || ""), null, { timeout: 20000 });
+    // (el proyecto se llama como se escribió en el inicio: «Mi proyecto 1» por defecto)
+    const pname = await page.evaluate(() => window.__lumamap.S.project.name);
+    await out.waitForFunction((n) => (document.querySelector("#hud small")?.textContent || "").includes(n), pname, { timeout: 20000 });
   } finally {
     await out.close().catch(() => {});
     await page.bringToFront();   // una pestaña de atrás deja de pintar y sus temporizadores van lentos
@@ -590,15 +592,15 @@ await test("tutorial: botón 🎓 arriba y capítulos de nuevo proyecto, animaci
   await page.waitForFunction(() => window.__lumamap.academy.cur.i === 3);
   await page.evaluate(() => window.__lumamap.actions.setShape("star"));
   await page.waitForFunction(() => window.__lumamap.academy.cur.i === 4);
-  // Capítulo 24: mosaico con algo distinto en P2.
-  await page.evaluate(() => window.__lumamap.academy.start(24));
+  // Capítulo 24: mosaico con algo distinto en P2 (desde un proyecto sin pantallas asignadas).
+  await page.evaluate((keep) => { const a = window.__lumamap; a.setProject({ ...JSON.parse(JSON.stringify(keep)), surfaces: [], scenes: keep.scenes.map(sc => ({ ...sc, looks: {} })) }); a.edit(() => { a.S.project.settings.output.mosaic = ""; }); a.academy.start(24); }, keep);
   await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.openTab("output"); });
   await page.waitForFunction(() => window.__lumamap.academy.cur.i === 1);
   await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).locator("summary").click();
   await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).locator("button", { hasText: "2 lado a lado" }).click();
   await page.waitForFunction(() => window.__lumamap.academy.cur.i === 2);
-  await page.evaluate(() => { const a = window.__lumamap; a.actions.editScreen(2); const L = a.lookSel(); a.edit(() => { L.source = { type: "gen", gen: "plasma", color: "#ff0000", color2: "#0000ff" }; }); });
-  await page.waitForFunction(() => window.__lumamap.academy.cur.i === 3);
+  await page.evaluate(() => { const a = window.__lumamap; a.actions.editScreen(2); const L = a.lookSel(); a.edit(() => { L.source = { type: "gen", gen: "plasma", color: "#12ab34", color2: "#0000ff" }; }); });
+  await page.waitForFunction(() => window.__lumamap.academy.cur.i === 3, null, { timeout: 30000 });
   assert.ok(await step() === 3);
   await page.evaluate((keep) => { const a = window.__lumamap; a.academy.stop(); a.edit(() => { a.S.project.settings.output.mosaic = ""; }); a.actions.setViewScreen?.(0); a.setProject(keep); a.S.animShape = "rect"; a.openTab(null); }, keep);
 });
@@ -1585,7 +1587,7 @@ await test("arrastrar y soltar: una animación y un efecto se sueltan encima de 
   const id = await page.evaluate(() => { const a = window.__lumamap; a.select(null); a.actions.addShape("rect"); return a.S.project.surfaces.at(-1).id; });
   const center = await page.evaluate((id) => { const s = window.__lumamap.S.project.surfaces.find(x => x.id === id); const xs = s.points.map(p => p.x), ys = s.points.map(p => p.y); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }, id);
   await page.evaluate(() => { const a = window.__lumamap; a.select(null); a.openTab("anim"); });
-  const tile = page.locator("#panelBody .tile").nth(3);
+  const tile = page.locator("#panelBody .tile:not(.shapepick .tile)").nth(3);
   await tile.waitFor();
   await tile.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
