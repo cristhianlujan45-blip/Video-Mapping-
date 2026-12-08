@@ -206,7 +206,10 @@ if (-not $new) {
 }
 Start-Sleep -Seconds 10
 if ($new.HasExited -or -not (Get-Process -Id $new.Id -ErrorAction SilentlyContinue)) { Fail "LumaMap se volvió a abrir pero se cerró enseguida" }
-if ($tail -notmatch "abierto de nuevo") { Fail "el actualizador no confirmó que la app se abrió" }
+# (el actualizador busca la ventana cada 0,75 s y esta prueba cada 2 s: cualquiera la puede ver primero,
+# así que su registro se lee otra vez ahora, no la copia de antes)
+$tail = if (Test-Path $ulog) { (@(Get-Content $ulog) | Select-Object -Skip $logBefore) -join "`n" } else { "(sin registro)" }
+if ($tail -notmatch "abierto de nuevo") { Write-Host "Registro del actualizador (10 s después):`n$tail"; Fail "el actualizador no confirmó que la app se abrió" }
 Write-Host "LumaMap se volvió a abrir sola (pid $($new.Id)) y sigue abierta"
 StopAll
 
