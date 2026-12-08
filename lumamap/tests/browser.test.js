@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones)/);
+setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -340,7 +340,7 @@ await test("menús sin repetir: Animaciones dentro de Contenido, Dibujar en Aña
   await page.evaluate((prev) => { const a = window.__lumamap; a.S.project.surfaces.pop(); a.select(prev); a.changed({ panel: true }); a.openTab("menu"); }, prevSel);
   const sections = await page.locator("#panelBody h3").allTextContents();
   const text = await page.locator("#panelBody").textContent();
-  for (const t of ["Crear", "Conexiones", "Ayuda y sistema", "Biblioteca de archivos", "GIF animados", "Móvil o cámara para lo interactivo"]) assert.ok(text.includes(t), t + " · " + sections.join("|"));
+  for (const t of ["Crear", "Conexiones", "Aprender", "Sistema y actualizaciones", "Biblioteca de archivos", "GIF animados", "Móvil o cámara para lo interactivo"]) assert.ok(text.includes(t), t + " · " + sections.join("|"));
   assert.ok(!/\bnull\b/.test(text));
   await page.evaluate(() => window.__lumamap.openTab(null));
 });
@@ -522,7 +522,7 @@ await test("tutorial con Luma: actividades reales, resalta el botón, ocultar/vo
   await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); localStorage.removeItem("lumamap:academyCur"); });
   // Desde el menú ☰ (como lo haría el usuario).
   await page.locator('#top [data-act="menu"]').click();
-  await page.locator("#panelBody .item", { hasText: "Tutorial interactivo con Luma" }).click();
+  await page.locator("#panelBody .item", { hasText: "Modo tutorial: aprende paso a paso" }).click();
   const card = page.locator("#academyCard");
   await card.locator(".coachtext", { hasText: "Soy Luma" }).waitFor();
   assert.match(await card.textContent(), /capítulo 1\/21: Conoce LumaMap/);
@@ -2870,6 +2870,27 @@ await test("Formas para animaciones: elegir corazón y una animación la crea re
   await page.evaluate(() => window.__lumamap.actions.setShape("rect"));
   assert.equal(await page.evaluate(() => window.__lumamap.surf().type), "quad");
   await page.evaluate(() => { const a = window.__lumamap, P = a.S.project; P.surfaces = P.surfaces.filter(x => window.__frmIds.includes(x.id)); a.S.animShape = "rect"; a.S.sel = null; a.openTab(null); });
+});
+
+await test("Nuevo proyecto: se le pone nombre, plantillas por categorías y abrir uno reciente", async () => {
+  await page.evaluate(() => { const a = window.__lumamap; window.__npKeep = JSON.parse(JSON.stringify(a.S.project)); a.openTab(null); a.actions.newProject(); });
+  const dlg = page.locator("#modal.show");
+  await dlg.locator(".start-name input").waitFor();
+  assert.match(await dlg.locator(".start-name input").inputValue(), /^Mi proyecto \d+$/);
+  const groups = await dlg.locator(".start-group h4").allTextContents();
+  for (const g of ["Empezar rápido", "Objetos y edificios", "Especiales", "O sigue con uno guardado"]) assert.ok(groups.includes(g), groups.join("|"));
+  assert.ok(await dlg.getByRole("button", { name: "🎓 Ver el tutorial" }).count());
+  const keptName = await page.evaluate(() => window.__npKeep.name);
+  await dlg.locator(".start-name input").fill("Boda Ana y Luis");
+  await dlg.locator(".tile", { hasText: "Fachada" }).click();
+  const r = await page.evaluate(() => { const a = window.__lumamap; return { name: a.S.project.name, n: a.S.project.surfaces.length, top: document.querySelector("#projName").textContent }; });
+  assert.deepEqual([r.name, r.top], ["Boda Ana y Luis", "Boda Ana y Luis"]); assert.ok(r.n > 1);
+  // El anterior se guardó solo: sale en «recientes» y se vuelve a él.
+  await page.evaluate(() => { window.__lumamap.actions.newProject(); });
+  await page.locator("#modal.show .list .item", { hasText: keptName }).first().waitFor({ timeout: 10000 });   // el anterior aparece en recientes
+  await page.locator("#modal.show .list .item", { hasText: keptName }).getByRole("button", { name: "Abrir" }).click();
+  await page.waitForFunction((n) => window.__lumamap.S.project.name === n, keptName);
+  await page.evaluate(() => { const a = window.__lumamap; a.setProject(window.__npKeep); a.openTab(null); });
 });
 await test("Videos HAP: un .mov Hap Q se importa sin convertir, se ve igual que en ffmpeg (tarjeta y procesador) y se reproduce y salta", async () => {
   const fx = (n) => fs.readFileSync(new URL("./fixtures/hap/" + n, import.meta.url));

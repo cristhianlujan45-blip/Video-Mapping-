@@ -1211,3 +1211,14 @@ body.stuopen #notices{z-index:81;}
   .stu-side{border-left:0;}
   .stu-cards{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));}
 }
+/* Inicio / Nuevo proyecto: nombre, tutorial y plantillas por categorías */
+.start .start-name{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px;font-weight:700;}
+.start .start-name .text-in{font-size:16px;}
+.start .start-learn{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border-radius:12px;background:color-mix(in srgb,var(--acc) 10%,transparent);margin-bottom:6px;}
+.start .start-learn small{flex:1;min-width:180px;margin:0;}
+.start .start-step{font-weight:700;margin:12px 0 2px;}
+.start .start-group{margin-top:10px;}
+.start .start-group h4{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut,#9aa);}
+.start .start-group > small{display:block;margin:2px 0 6px;}
+.start .list .item{padding:6px 8px;}
+@media (max-width:760px){.start .tiles{grid-template-columns:repeat(2,1fr)!important;}}

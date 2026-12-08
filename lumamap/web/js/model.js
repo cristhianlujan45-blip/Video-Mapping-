@@ -151,23 +151,23 @@ ani("Virales 🔥", "Caleidoscopio vivo", "kaleidolive", "#ff3cac", "#2b86c5");
 ani("Virales 🔥", "Caleidoscopio psicodélico", "kaleidolive", "#b6ff00", "#7a00ff", 1.5, 1, { hueCycle: 0.8 });
 ani("Virales 🔥", "Visualizador circular", "circleviz", "#00e5ff", "#000000");
 ani("Virales 🔥", "Show de láseres", "lasershow", "#00ff3c", "#000000");
-// Nuevas ✨
-ani("Nuevas ✨", "ADN", "dna", "#00e5ff", "#ff00aa");
-ani("Nuevas ✨", "ADN verde", "dna", "#00ff66", "#ffffff", 0.7);
-ani("Nuevas ✨", "Bola disco", "discoball", "#ffffff", "#0a0014");
-ani("Nuevas ✨", "Bola disco de colores", "discoball", "#ff00aa", "#000000", 1.5);
-ani("Nuevas ✨", "Células neón", "voronoi", "#00e5ff", "#7a00ff");
-ani("Nuevas ✨", "Células de lava", "voronoi", "#ffcc00", "#ff2d00", 0.7, 0.7);
-ani("Nuevas ✨", "Osciloscopio", "lissajous", "#00ff66", "#000000");
-ani("Nuevas ✨", "Osciloscopio retro", "lissajous", "#ffb000", "#100800", 1, 1, { crt: 0.6, scanlines: 0.5 });
-ani("Nuevas ✨", "Ecualizador pixel", "pixeleq", "#00ff66", "#ff2d55");
-ani("Nuevas ✨", "Ecualizador pixel azul", "pixeleq", "#00e5ff", "#bf5af2", 1.3);
-ani("Nuevas ✨", "Flujo de partículas", "particles", "#00e5ff", "#ff00aa");
-ani("Nuevas ✨", "Luciérnagas", "particles", "#ffee66", "#0a1a00", 0.5, 0.7);
-ani("Nuevas ✨", "Láseres azules", "lasershow", "#00a2ff", "#ff00aa", 1.3);
-ani("Nuevas ✨", "Visualizador arcoíris", "circleviz", "#ffffff", "#000000", 1.5, 1.2, { hueCycle: 1 });
-ani("Nuevas ✨", "Túnel hipnótico", "hypno", "#00ff9c", "#000000", 0.6, 2);
-ani("Nuevas ✨", "Galaxia de lava", "metaballs", "#ff00aa", "#000000", 0.6, 0.7);
+// (antes «Nuevas ✨»: cada una en su categoría; el orden se queda igual para no cambiar los ids)
+ani("Abstracto", "ADN", "dna", "#00e5ff", "#ff00aa");
+ani("Abstracto", "ADN verde", "dna", "#00ff66", "#ffffff", 0.7);
+ani("Fiesta", "Bola disco", "discoball", "#ffffff", "#0a0014");
+ani("Fiesta", "Bola disco de colores", "discoball", "#ff00aa", "#000000", 1.5);
+ani("Abstracto", "Células neón", "voronoi", "#00e5ff", "#7a00ff");
+ani("Abstracto", "Células de lava", "voronoi", "#ffcc00", "#ff2d00", 0.7, 0.7);
+ani("Música ♪", "Osciloscopio", "lissajous", "#00ff66", "#000000");
+ani("Neón y retro", "Osciloscopio retro", "lissajous", "#ffb000", "#100800", 1, 1, { crt: 0.6, scanlines: 0.5 });
+ani("Música ♪", "Ecualizador pixel", "pixeleq", "#00ff66", "#ff2d55");
+ani("Música ♪", "Ecualizador pixel azul", "pixeleq", "#00e5ff", "#bf5af2", 1.3);
+ani("Abstracto", "Flujo de partículas", "particles", "#00e5ff", "#ff00aa");
+ani("Naturaleza", "Luciérnagas", "particles", "#ffee66", "#0a1a00", 0.5, 0.7);
+ani("Luces y show", "Láseres azules", "lasershow", "#00a2ff", "#ff00aa", 1.3);
+ani("Música ♪", "Visualizador arcoíris", "circleviz", "#ffffff", "#000000", 1.5, 1.2, { hueCycle: 1 });
+ani("Abstracto", "Túnel hipnótico", "hypno", "#00ff9c", "#000000", 0.6, 2);
+ani("Espacio", "Galaxia de lava", "metaballs", "#ff00aa", "#000000", 0.6, 0.7);
 // Abstracto
 ani("Abstracto", "Plasma eléctrico", "plasma", "#00e5ff", "#ff00aa");
 ani("Abstracto", "Plasma fuego", "plasma", "#ffcc00", "#ff2d55", 1.3);
@@ -323,7 +323,15 @@ ani("Calibración", "Damero de ajuste", "checker", "#ffffff", "#000000", 0, 2);
 ani("Calibración", "Rejilla blanca", "grid", "#ffffff", "#000000", 0, 1.5);
 
 export const ANIM_LIBRARY = AL;
-export const ANIM_CATEGORIES = [...new Set(AL.map(x => x.cat))];
+/** Orden en que se enseñan las categorías y su nombre en pantalla (el nombre interno no cambia: lo usan proyectos, IA y plugins). */
+const CAT_ORDER = ["Virales 🔥", "Música ♪", "Geométrico", "Abstracto", "Neón y retro", "Luces y show", "Fiesta", "Naturaleza", "Espacio", "Calibración"];
+export const ANIM_CAT_LABEL = {
+  "Virales 🔥": "🔥 Las más vistas", "Música ♪": "🎵 Bailan con la música", "Geométrico": "🔷 Figuras y geometría", "Abstracto": "🌀 Abstractas",
+  "Neón y retro": "💜 Neón y retro", "Luces y show": "💡 Luces y láseres", "Fiesta": "🎉 Fiesta", "Naturaleza": "🌿 Naturaleza",
+  "Espacio": "🌌 Espacio", "Calibración": "📐 Para calibrar",
+};
+export const catLabel = (c) => ANIM_CAT_LABEL[c] || c;
+export const ANIM_CATEGORIES = [...new Set(AL.map(x => x.cat))].sort((a, b) => ((CAT_ORDER.indexOf(a) + 1) || 99) - ((CAT_ORDER.indexOf(b) + 1) || 99));
 
 export const GEN_INDEX = Object.fromEntries(GENERATORS.map((g, i) => [g.id, i]));
 

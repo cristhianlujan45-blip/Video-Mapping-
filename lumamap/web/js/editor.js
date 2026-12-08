@@ -1334,26 +1334,96 @@ async function keepCurrent() {
 }
 
 A.newProject = async () => {
-  const pick = await chooseTemplate("Nuevo proyecto", "El proyecto actual se guarda automáticamente en «Abrir».");
-  if (!pick) return;
-  await keepCurrent();
-  setProject(M.TEMPLATES[pick === "holo" ? "blank" : pick].build());
-  if (pick === "holo") setTimeout(() => A.hologramWizard(), 50);
-  else if (pick === "draw") openTab("draw");
+  const pick = await startScreen({ title: "Nuevo proyecto" });
+  if (pick) await startFrom(pick);
 };
+A.home = () => A.newProject();
+app.renameProject = () => renameProject();
 
-function chooseTemplate(title, sub) {
-  const items = [
-    { id: "draw", label: "Dibujar en la pared", ic: "pen" },
-    { id: "screen", label: "Pantalla", ic: "screen" },
-    { id: "cube", label: "Cubo 3D", ic: "cube" },
-    { id: "facade", label: "Fachada", ic: "building" },
-    { id: "stage", label: "Escenario", ic: "stage" },
-    { id: "holo", label: "Holograma", ic: "body" },
-    { id: "blank", label: "Vacío", ic: "plus" },
-  ];
-  const content = h("div", {}, sub ? h("p", { class: "hint" }, sub) : null, tiles(items, { onPick: (id) => closeDialog(id), cols: 3 }));
-  return dialog({ title, content, buttons: [] });
+/** Un nombre que aún no existe: «Mi proyecto 1», «Mi proyecto 2»… */
+async function freshName() {
+  const used = new Set((await Store.listProjects().catch(() => [])).map(p => p.name));
+  used.add(S.project.name);
+  let i = 1; while (used.has(`Mi proyecto ${i}`)) i++;
+  return `Mi proyecto ${i}`;
+}
+
+/** Plantillas del inicio, por categorías (el id es la plantilla o una acción del inicio). */
+const START_GROUPS = [
+  ["Empezar rápido", "Lo más sencillo: una superficie y a proyectar.", [
+    { id: "screen", label: "Pantalla", ic: "screen", desc: "Una superficie con 4 esquinas para ajustar a la pared" },
+    { id: "anim", label: "Animación con forma", ic: "star", desc: "Elige una forma (círculo, corazón, estrella…) y una animación" },
+    { id: "draw", label: "Dibujar en la pared", ic: "pen", desc: "Lienzo a pantalla completa con pinceles de neón" },
+    { id: "blank", label: "Vacío", ic: "plus", desc: "Empieza desde cero" }]],
+  ["Objetos y edificios", "Para mapear volúmenes reales.", [
+    { id: "cube", label: "Cubo 3D", ic: "cube", desc: "Tres caras de una caja (arriba, izquierda, derecha)" },
+    { id: "facade", label: "Fachada", ic: "building", desc: "Ventanas y paredes de un edificio" },
+    { id: "stage", label: "Escenario", ic: "stage", desc: "Fondo y laterales de un escenario" }]],
+  ["Especiales", "Varias pantallas y efectos de sala.", [
+    { id: "mosaic", label: "Varias pantallas", ic: "grid", desc: "Un HDMI con algo distinto en cada pantalla (mosaico)" },
+    { id: "holo", label: "Holograma", ic: "body", desc: "Asistente para holograma con tela o pirámide" }]],
+];
+
+/**
+ * Inicio: nombre del proyecto, plantillas por categorías, recientes y tutorial.
+ * Devuelve { tpl, name } | { open } | { learn, name } | { import: true } | null.
+ */
+async function startScreen({ title = "Inicio", first = false } = {}) {
+  const name = h("input", { type: "text", class: "text-in", value: await freshName(), maxlength: 60, "aria-label": "Nombre del proyecto" });
+  const nm = () => (name.value || "").trim() || "Mi proyecto";
+  name.addEventListener("keydown", (e) => { if (e.key === "Enter") closeDialog({ tpl: "screen", name: nm() }); });
+  const content = h("div", { class: "start" });
+  if (first) content.append(
+    h("div", { class: "welcome-hero" }, h("div", { class: "logo" }, "LumaMap"), h("p", {}, "Video mapping fácil: elige, ajusta las esquinas y proyecta")),
+    h("div", { class: "steps" },
+      h("div", {}, h("b", {}, "1"), "Elige una plantilla"), h("div", {}, h("b", {}, "2"), "Ajusta las esquinas"),
+      h("div", {}, h("b", {}, "3"), "Pon contenido"), h("div", {}, h("b", {}, "4"), "Proyecta")));
+  content.append(
+    h("label", { class: "start-name" }, h("span", {}, "1 · Nombre del proyecto"), name),
+    h("div", { class: "start-learn" },
+      btn({ label: "🎓 Ver el tutorial", kind: "primary", onClick: () => closeDialog({ learn: true, name: nm() }) }),
+      h("small", { class: "hint" }, "Paso a paso, con actividades cortas. Funciona sin IA. También en ☰ → Tutorial.")),
+    h("p", { class: "start-step" }, "2 · Elige con qué empezar"));
+  for (const [gt, gd, items] of START_GROUPS)
+    content.append(h("div", { class: "start-group" }, h("h4", {}, gt), h("small", { class: "hint" }, gd),
+      tiles(items, { onPick: (id) => closeDialog({ tpl: id, name: nm() }), cols: 4 })));
+  const recent = (await Store.listProjects().catch(() => [])).slice(0, 4);
+  const more = h("div", { class: "start-group" }, h("h4", {}, "O sigue con uno guardado"));
+  const list = h("div", { class: "list" });
+  for (const p of recent) list.append(h("div", { class: "item" },
+    h("div", { class: "badge", html: icon("folder") }),
+    h("div", { class: "name" }, p.name, h("small", {}, `${p.surfaces} superficies · ${new Date(p.savedAt).toLocaleDateString()}`)),
+    btn({ label: "Abrir", onClick: () => closeDialog({ open: p.name }) })));
+  if (!recent.length) list.append(h("p", { class: "hint" }, "Aún no hay proyectos guardados. Se guardan solos al empezar otro."));
+  more.append(list, h("div", { class: "row" },
+    btn({ label: "📂 Ver todos los guardados", kind: "small", onClick: () => closeDialog({ openList: true }) }),
+    btn({ label: "Abrir archivo .lumamap", kind: "small", onClick: () => closeDialog({ import: true }) })));
+  content.append(more);
+  if (!first) content.append(h("p", { class: "hint" }, "El proyecto actual se guarda solo; lo encuentras en «O sigue con uno guardado»."));
+  return dialog({ title, content, buttons: [], wide: true });
+}
+
+/** Aplica lo elegido en el inicio. */
+async function startFrom(pick) {
+  if (pick.open) {
+    const doc = await Store.loadProject(pick.open);
+    if (doc) { await keepCurrent(); setProject(doc); toast(`Abierto «${pick.open}»`); }
+    return;
+  }
+  if (pick.openList) return A.open();
+  if (pick.import) return A.importProject();
+  const tpl = pick.learn ? "blank" : pick.tpl;
+  await keepCurrent();
+  const doc = M.TEMPLATES[M.TEMPLATES[tpl] ? tpl : "blank"].build();
+  doc.name = pick.name || doc.name;
+  setProject(doc);
+  toast(`Proyecto «${S.project.name}» creado`);
+  if (pick.learn) setTimeout(() => app.startTutorial({ restart: true }), 50);
+  else if (tpl === "holo") setTimeout(() => A.hologramWizard(), 50);
+  else if (tpl === "draw") openTab("draw");
+  else if (tpl === "anim") { S.sel = null; openTab("anim"); }
+  else if (tpl === "mosaic") import("./whatsnew.js").then(m => m.goToSection(app, "output", "un solo HDMI"));
+  else openTab("add");
 }
 
 async function exportProject() {
@@ -3821,26 +3891,8 @@ const fmtTimecode = (tc) => { const p = (n) => String(n).padStart(2, "0"); retur
    Arranque
    ====================================================================== */
 async function welcome() {
-  const content = h("div", {},
-    h("div", { class: "welcome-hero" }, h("div", { class: "logo" }, "LumaMap"), h("p", {}, "Video mapping fácil desde tu teléfono o tablet")),
-    h("div", { class: "steps" },
-      h("div", {}, h("b", {}, "1"), "Elige una forma"), h("div", {}, h("b", {}, "2"), "Ajusta las esquinas"),
-      h("div", {}, h("b", {}, "3"), "Pon contenido"), h("div", {}, h("b", {}, "4"), "Proyecta")),
-    h("p", { class: "hint" }, "¿Con qué quieres empezar?"));
-  const items = [
-    { id: "draw", label: "Dibujar en la pared", ic: "pen" }, { id: "screen", label: "Pantalla", ic: "screen" },
-    { id: "cube", label: "Cubo 3D", ic: "cube" }, { id: "facade", label: "Fachada", ic: "building" },
-    { id: "stage", label: "Escenario", ic: "stage" }, { id: "holo", label: "Holograma", ic: "body" }, { id: "blank", label: "Vacío", ic: "plus" },
-  ];
-  content.append(tiles(items, { onPick: (id) => closeDialog(id), cols: 3 }),
-    h("div", { class: "welcome-learn" }, btn({ label: "🎓 Aprender con Luma (tutorial interactivo)", kind: "primary block", onClick: () => closeDialog("learn") }),
-      h("small", { class: "hint" }, "Una guía con IA te enseña cada herramienta con actividades cortas. Puedes ocultarla, saltar o repetir cuando quieras.")));
-  const pick = (await dialog({ title: "Bienvenido", content, buttons: [] })) || "screen";
-  setProject(M.TEMPLATES[pick === "holo" || pick === "learn" ? "blank" : pick].build());
-  if (pick === "learn") setTimeout(() => app.startTutorial({ restart: true }), 50);
-  else if (pick === "holo") setTimeout(() => A.hologramWizard(), 50);
-  else if (pick === "draw") openTab("draw");
-  else openTab("add");
+  const pick = (await startScreen({ title: "Bienvenido", first: true })) || { tpl: "screen" };
+  await startFrom(pick);
 }
 
 /** Nombre de la tarjeta gráfica (para el informe de un error de GPU). */

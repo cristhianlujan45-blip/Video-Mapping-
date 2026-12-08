@@ -4,7 +4,7 @@
 // llena) la elige para rellenarla desde abajo: animaciones, shaders, tus videos/fotos o un color.
 import { h, section, btn, segmented, toggle, hint, toast, dialog, tiles, lazyThumb, stepper } from "./ui.js";
 import { QUANTIZE, AUTOPILOT, DECK_MAX_COLS, cleanClip } from "./deck.js";
-import { ANIM_LIBRARY, ANIM_CATEGORIES } from "./model.js";
+import { ANIM_LIBRARY, ANIM_CATEGORIES, catLabel } from "./model.js";
 import { animThumb } from "./thumbs.js";
 import { clipOfAnim, clipOfMedia } from "./panels-vj.js";
 
@@ -75,7 +75,7 @@ export async function openDeck(app) {
     return section(`Casilla ${p.col + 1} de «${surf.name}»`,
       segmented({ options: [["anim", "Animaciones y shaders"], ["media", `Tus videos (${media.length})`], ["color", "Color"]], value: ui.src, small: true, onChange: (v) => { ui.src = v; draw(); } }),
       ui.src === "anim" ? h("div", {},
-        h("div", { class: "chips" }, ...["Todas", ...ANIM_CATEGORIES.filter(c => c !== "Calibración")].map(c => h("button", { class: `chip ${ui.cat === c ? "on" : ""}`, onclick: () => { ui.cat = c; draw(); } }, c))),
+        h("div", { class: "chips" }, ...["Todas", ...ANIM_CATEGORIES.filter(c => c !== "Calibración")].map(c => h("button", { class: `chip ${ui.cat === c ? "on" : ""}`, onclick: () => { ui.cat = c; draw(); } }, catLabel(c)))),
         tiles(catalog.map(a => ({ id: a.id, label: a.name, img: () => animThumb(a) })), { cols: 4, onPick: (id) => put(clipOfAnim(ANIM_LIBRARY.find(a => a.id === id))) })) : null,
       ui.src === "media" ? (media.length ? tiles(media.map(m => ({ id: m.id, label: m.name, img: m.thumb || "" })), { cols: 4, onPick: (id) => put(clipOfMedia(S.project.media.find(m => m.id === id))) })
         : h("div", {}, hint("Aún no hay videos ni fotos en la biblioteca."), btn({ label: "Importar video, imagen o GIF", ic: "upload", kind: "block", onClick: async () => { await A.importMedia("library"); draw(); } }))) : null,

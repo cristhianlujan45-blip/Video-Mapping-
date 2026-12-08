@@ -5,7 +5,7 @@
 // datos que se validan) o reglas sin IA.
 import { h, section, row, btn, slider, toggle, hint, toast, dialog, swatches, tiles, lazyThumb } from "./ui.js";
 import { VJ_STYLES, SECTIONS, clipEnergy, setFromText } from "./autovj.js";
-import { ANIM_LIBRARY, ANIM_CATEGORIES } from "./model.js";
+import { ANIM_LIBRARY, ANIM_CATEGORIES, catLabel } from "./model.js";
 import { animThumb } from "./thumbs.js";
 import { aiOf } from "./panels-assistant.js";
 import { getShader } from "./plugins.js";
@@ -121,8 +121,8 @@ export async function openVjSet(app) {
       media.length ? section("Tus videos y fotos", tiles(media.map(m => ({ id: m.id, label: (has("m:" + m.id) ? "✓ " : "") + m.name, img: m.thumb || "" })),
         { cols: 4, value: null, onPick: (id) => toggleClip(clipOfMedia(app.S.project.media.find(m => m.id === id))) })) : null,
       section("Animaciones y shaders",
-        h("div", { class: "chips" }, ...["Todas", ...ANIM_CATEGORIES.filter(c => c !== "Calibración")].map(c => h("button", { class: `chip ${ui.cat === c ? "on" : ""}`, onclick: () => { ui.cat = c; draw(); } }, c))),
-        btn({ label: `Añadir las ${catalog.length} de «${ui.cat}»`, kind: "block", onClick: () => { for (const a of catalog) if (!has(a.id)) v.clips.push(clipOfAnim(a)); save(); draw(); } }),
+        h("div", { class: "chips" }, ...["Todas", ...ANIM_CATEGORIES.filter(c => c !== "Calibración")].map(c => h("button", { class: `chip ${ui.cat === c ? "on" : ""}`, onclick: () => { ui.cat = c; draw(); } }, catLabel(c)))),
+        btn({ label: `Añadir las ${catalog.length} de «${catLabel(ui.cat)}»`, kind: "block", onClick: () => { for (const a of catalog) if (!has(a.id)) v.clips.push(clipOfAnim(a)); save(); draw(); } }),
         tiles(catalog.map(a => ({ id: a.id, label: (has(a.id) ? "✓ " : "") + a.name, img: () => animThumb(a) })), { cols: 4, value: null, onPick: (id) => toggleClip(clipOfAnim(ANIM_LIBRARY.find(a => a.id === id))) })),
       v.palette ? section("Colores propios", row(swatches({ label: "Color 1", value: v.palette[0], onChange: (c) => { v.palette = [c, v.palette[1]]; save(); } }),
         swatches({ label: "Color 2", value: v.palette[1], onChange: (c) => { v.palette = [v.palette[0], c]; save(); } })),
