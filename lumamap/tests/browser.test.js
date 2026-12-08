@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP)/);
+setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -2849,6 +2849,27 @@ await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un v
       a.edit(() => { P.settings.output.mosaic = ""; if (window.__mosBefore) { P.surfaces = P.surfaces.filter(x => before.has(x.id)); for (const x of P.surfaces) x.screen = before.get(x.id); } });
       a.actions.setViewScreen(0); a.select(P.surfaces[0]?.id || null); a.openTab(null); }, sid);
   }
+});
+
+await test("Formas para animaciones: elegir corazón y una animación la crea recortada; cambiar la forma conserva el contenido", async () => {
+  const before = await page.evaluate(() => { const a = window.__lumamap; window.__frmIds = a.S.project.surfaces.map(x => x.id); a.S.sel = null; a.openTab(null); a.openTab("anim"); return a.S.project.surfaces.length; });
+  await page.locator("#panelBody .shapepick .tile", { hasText: "Corazón" }).click();
+  assert.equal(await page.evaluate(() => window.__lumamap.S.animShape), "heart");
+  await page.locator("#panelBody .tiles .tile:not(.shapepick .tile)").first().click();
+  await page.waitForFunction(n => window.__lumamap.S.project.surfaces.length === n + 1, before);
+  const made = await page.evaluate(() => { const a = window.__lumamap, s = a.surf(); return { type: s.type, n: s.points.length, src: a.lookSel().source.type, name: s.name }; });
+  assert.equal(made.type, "poly"); assert.ok(made.n > 10, JSON.stringify(made)); assert.match(made.name, /Corazón/);
+  // Cambiar a Luna desde el panel: misma superficie, mismo contenido, otra silueta.
+  await page.evaluate(() => window.__lumamap.renderPanel());
+  await page.locator("#panelBody .shapepick summary").first().click();
+  await page.locator("#panelBody .shapepick .tile", { hasText: "Luna" }).click();
+  const moon = await page.evaluate(() => { const a = window.__lumamap, s = a.surf(); return { type: s.type, src: a.lookSel().source.type, name: s.name, n: a.S.project.surfaces.length }; });
+  assert.deepEqual([moon.type, moon.src, moon.n], ["poly", made.src, before + 1], JSON.stringify(moon));
+  assert.match(moon.name, /Luna/);
+  // Rectángulo vuelve a 4 esquinas.
+  await page.evaluate(() => window.__lumamap.actions.setShape("rect"));
+  assert.equal(await page.evaluate(() => window.__lumamap.surf().type), "quad");
+  await page.evaluate(() => { const a = window.__lumamap, P = a.S.project; P.surfaces = P.surfaces.filter(x => window.__frmIds.includes(x.id)); a.S.animShape = "rect"; a.S.sel = null; a.openTab(null); });
 });
 await test("Videos HAP: un .mov Hap Q se importa sin convertir, se ve igual que en ffmpeg (tarjeta y procesador) y se reproduce y salta", async () => {
   const fx = (n) => fs.readFileSync(new URL("./fixtures/hap/" + n, import.meta.url));

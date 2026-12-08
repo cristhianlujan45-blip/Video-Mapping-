@@ -350,14 +350,42 @@ function viewCenter() {
   return { x: Math.max(0, Math.min(P.width, x)), y: Math.max(0, Math.min(P.height, y)) };
 }
 
-A.addShape = (kind) => {
-  const c = viewCenter(), r = S.project.height * 0.22;
+A.addShape = (kind, { big = false } = {}) => {
+  const c = viewCenter(), r = S.project.height * (big ? 0.4 : 0.22);
   const s = M.SHAPES[kind].make(c.x, c.y, r);
   s.name = uniqueName(s.name);
   addSurf(S.project, s, { type: "gen", gen: "calib" });
   select(s.id);
   changed({ panel: true }); commit();
   toast(`${s.name} añadido · arrastra sus puntos`);
+};
+
+/**
+ * Cambia la forma de la superficie elegida (círculo, corazón, estrella…) sin perder su contenido:
+ * la animación, el video o la foto quedan recortados con la forma nueva, en el mismo sitio y tamaño.
+ */
+A.setShape = (kind, id = S.sel) => {
+  const s = surf(id), sh = M.SHAPES[kind];
+  if (!s || !sh || s.face3d) return;
+  const o = surfaceOutline(s), xs = o.map(p => p.x), ys = o.map(p => p.y);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, hh = Math.max(...ys) - y0;
+  const cx = x0 + w / 2, cy = y0 + hh / 2;
+  let n;
+  if (kind === "rect") n = M.createQuad({ corners: M.rectCorners(x0, y0, w, hh) });
+  else {
+    // La forma entera dentro del recuadro que ocupaba, sin deformarla.
+    n = sh.make(0, 0, 1);
+    const nx = n.points.map(p => p.x), ny = n.points.map(p => p.y);
+    const nw = Math.max(...nx) - Math.min(...nx), nh = Math.max(...ny) - Math.min(...ny), k = Math.min(w / nw, hh / nh);
+    const mx = (Math.max(...nx) + Math.min(...nx)) / 2, my = (Math.max(...ny) + Math.min(...ny)) / 2;
+    n.points = n.points.map(p => ({ x: cx + (p.x - mx) * k, y: cy + (p.y - my) * k }));
+  }
+  // El nombre de una forma («Círculo 2») pasa a ser el de la nueva; uno puesto a mano se queda.
+  const auto = Object.values(M.SHAPES).some(x => s.name === x.name || s.name.startsWith(x.name + " ")) || /^(Superficie|Malla|Forma)( \d+)?$/.test(s.name);
+  Object.assign(s, { type: n.type, cols: n.cols, rows: n.rows, points: n.points });
+  if (auto) { s.name = ""; s.name = uniqueName(sh.name); }
+  changed({ panel: true }); commit();
+  toast(`Forma: ${sh.name}`);
 };
 
 A.addMesh = () => {

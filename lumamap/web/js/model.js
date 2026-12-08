@@ -645,6 +645,34 @@ export function rectCorners(x, y, w, h) {
   return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 }
 
+/* Contornos de las formas en unidades (−1…1, y hacia abajo): se escalan por r alrededor del centro. */
+const arc = (cx, cy, rx, ry, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+function roundRect(w, h, rad, tail = null) {
+  const x = w - rad, y = h - rad, pts = [];
+  pts.push(...arc(x, -y, rad, rad, -90, 0, 6), ...arc(x, y, rad, rad, 0, 90, 6));
+  if (tail) pts.push(...tail);
+  pts.push(...arc(-x, y, rad, rad, 90, 180, 6), ...arc(-x, -y, rad, rad, 180, 270, 6));
+  return pts;
+}
+const UNIT_SHAPES = {
+  heart: () => Array.from({ length: 56 }, (_, i) => { const t = i / 56 * Math.PI * 2, s = Math.sin(t);
+    return [16 * s * s * s / 17, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 17 - 0.1]; }),
+  // Luna: el círculo grande menos otro desplazado a la derecha (cortes en x = 0.5275, y = ±0.8497).
+  moon: () => [...arc(0, 0, 1, 1, 58.2, 301.8, 30), ...arc(0.5, 0, 0.85, 0.85, 271.85, 88.15, 24).slice(1, -1)],
+  drop: () => [[0, -1], ...arc(0, 0.3, 0.68, 0.68, -40, 220, 30)],
+  arrow: () => [[-1, -0.3], [0.15, -0.3], [0.15, -0.72], [1, 0], [0.15, 0.72], [0.15, 0.3], [-1, 0.3]],
+  cross: () => { const a = 0.34; return [[-a, -1], [a, -1], [a, -a], [1, -a], [1, a], [a, a], [a, 1], [-a, 1], [-a, a], [-1, a], [-1, -a], [-a, -a]]; },
+  bolt: () => [[0.25, -1], [-0.6, 0.12], [-0.05, 0.12], [-0.3, 1], [0.6, -0.18], [0.05, -0.18]],
+  cloud: () => Array.from({ length: 72 }, (_, i) => { const t = i / 72 * Math.PI * 2, k = 1 + 0.17 * Math.abs(Math.sin(3 * t + 0.5));
+    return [Math.cos(t) * k * 1.15, Math.min(0.55, Math.sin(t) * k * 0.82)]; }),
+  semicircle: () => arc(0, 0.45, 1, 1.2, 180, 360, 32),
+  oval: () => arc(0, 0, 1.3, 0.8, 0, 360, 48).slice(0, -1),
+  roundrect: () => roundRect(1.33, 1, 0.3),
+  bubble: () => roundRect(1.33, 0.82, 0.3, [[-0.25, 0.82], [-0.75, 1.25], [-0.65, 0.82]]),
+  trapezoid: () => [[-0.65, -0.8], [0.65, -0.8], [1.2, 0.8], [-1.2, 0.8]],
+};
+const unitShape = (key, name) => ({ name, make: (cx, cy, r) => createPoly({ name, points: UNIT_SHAPES[key]().map(([x, y]) => ({ x: cx + x * r, y: cy + y * r })) }) });
+
 /** Formas que se pueden añadir con un toque (centradas en cx, cy con radio r). */
 export const SHAPES = {
   rect:     { name: "Rectángulo", make: (cx, cy, r) => createQuad({ name: "Rectángulo", corners: rectCorners(cx - r * 1.33, cy - r, r * 2.66, r * 2) }) },
@@ -653,7 +681,34 @@ export const SHAPES = {
   hexagon:  { name: "Hexágono",   make: (cx, cy, r) => createPoly({ name: "Hexágono", points: regularPolygon(cx, cy, r, 6, 0) }) },
   star:     { name: "Estrella",   make: (cx, cy, r) => createPoly({ name: "Estrella", points: starPolygon(cx, cy, r) }) },
   diamond:  { name: "Rombo",      make: (cx, cy, r) => createPoly({ name: "Rombo", points: regularPolygon(cx, cy, r, 4) }) },
+  oval:       unitShape("oval", "Óvalo"),
+  roundrect:  unitShape("roundrect", "Redondeado"),
+  pentagon: { name: "Pentágono",  make: (cx, cy, r) => createPoly({ name: "Pentágono", points: regularPolygon(cx, cy, r, 5) }) },
+  octagon:  { name: "Octágono",   make: (cx, cy, r) => createPoly({ name: "Octágono", points: regularPolygon(cx, cy, r, 8, -Math.PI / 2 + Math.PI / 8) }) },
+  star6:    { name: "Estrella de 6", make: (cx, cy, r) => createPoly({ name: "Estrella de 6", points: starPolygon(cx, cy, r, 6, 0.58) }) },
+  heart:      unitShape("heart", "Corazón"),
+  moon:       unitShape("moon", "Luna"),
+  cloud:      unitShape("cloud", "Nube"),
+  drop:       unitShape("drop", "Gota"),
+  bolt:       unitShape("bolt", "Rayo"),
+  arrow:      unitShape("arrow", "Flecha"),
+  cross:      unitShape("cross", "Cruz"),
+  semicircle: unitShape("semicircle", "Semicírculo"),
+  trapezoid:  unitShape("trapezoid", "Trapecio"),
+  bubble:     unitShape("bubble", "Bocadillo"),
 };
+/** Dibujo de una forma para su botón (SVG en una dirección data:, sale de sus propios puntos). */
+export function shapeIcon(kind) {
+  const sh = SHAPES[kind]?.make(0, 0, 1);
+  if (!sh) return "";
+  const pts = sh.type === "quad" ? [sh.points[0], sh.points[sh.cols - 1], sh.points[sh.points.length - 1], sh.points[sh.points.length - sh.cols]] : sh.points;
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys), k = 80 / Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
+  const ox = (100 - (Math.max(...xs) - x0) * k) / 2, oy = (100 - (Math.max(...ys) - y0) * k) / 2;
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${(ox + (p.x - x0) * k).toFixed(1)} ${(oy + (p.y - y0) * k).toFixed(1)}`).join("") + "Z";
+  return "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00e5ff"/><stop offset="1" stop-color="#ff00aa"/></linearGradient></defs><path d="${d}" fill="url(#g)" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>`);
+}
+/** Las formas que se usan para recortar animaciones (todas menos el rectángulo, que es el de siempre). */
+export const SHAPE_KEYS = Object.keys(SHAPES);
 
 /* ---------------- Escenas y proyecto ---------------- */
 

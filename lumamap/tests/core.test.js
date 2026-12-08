@@ -66,6 +66,18 @@ await test("triangulación de polígono cóncavo (estrella) cubre n-2 triángulo
   const tris = triangulatePolygon(star);
   assert.equal(tris.length, (star.length - 2) * 3);
 });
+await test("todas las formas (corazón, luna, nube…) se triangulan sin huecos", () => {
+  const area = pts => Math.abs(pts.reduce((t, p, i) => { const q = pts[(i + 1) % pts.length]; return t + p.x * q.y - q.x * p.y; }, 0)) / 2;
+  assert.ok(M.SHAPE_KEYS.length >= 20);
+  for (const k of M.SHAPE_KEYS) {
+    const s = M.SHAPES[k].make(500, 400, 150);
+    if (s.type !== "poly") continue;
+    const t = triangulatePolygon(s.points); let sum = 0;
+    for (let i = 0; i < t.length; i += 3) sum += area([s.points[t[i]], s.points[t[i + 1]], s.points[t[i + 2]]]);
+    assert.ok(Math.abs(sum / area(s.points) - 1) < 1e-6, k);
+    assert.match(M.shapeIcon(k), /^data:image\/svg/, k);
+  }
+});
 await test("simplificación conserva extremos y reduce puntos", () => {
   const pts = []; for (let i = 0; i <= 100; i++) pts.push({ x: i, y: Math.abs(50 - i) < 1 ? 30 : 0 });
   const s = simplify(pts, 1);

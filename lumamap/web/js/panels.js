@@ -4,7 +4,7 @@
 import * as Updater from "./updater.js";
 import {
   GENERATORS, ANIM_LIBRARY, ANIM_CATEGORIES, FX_LIBRARY, FX_CATEGORIES, COLORMAPS, RECORD_QUALITIES, BLEND_MODES, BORDER_ANIMS, AUDIO_TARGETS, AUDIO_BANDS,
-  DRAW_TOOLS, DRAW_ANIMS, SHAPES, DEFAULT_FX, lookOf, SCREEN_FX, SENSOR_ACTIONS, sensorThreshold, MOSAIC_LAYOUTS, mosaicGrid,
+  DRAW_TOOLS, DRAW_ANIMS, SHAPES, SHAPE_KEYS, shapeIcon, DEFAULT_FX, lookOf, SCREEN_FX, SENSOR_ACTIONS, sensorThreshold, MOSAIC_LAYOUTS, mosaicGrid,
 } from "./model.js";
 import { openMediaLibrary } from "./panels-library.js";
 import { getShader } from "./plugins.js";
@@ -86,13 +86,9 @@ const add = {
     const shapeTiles = [
       { id: "rect", label: "4 esquinas", ic: "rect" },
       { id: "mesh", label: "Malla curva", ic: "mesh" },
-      { id: "circle", label: "Círculo", ic: "circle" },
-      { id: "triangle", label: "Triángulo", ic: "triangle" },
-      { id: "hexagon", label: "Hexágono", ic: "hexagon" },
-      { id: "star", label: "Estrella", ic: "star" },
-      { id: "diamond", label: "Rombo", ic: "diamond" },
       { id: "trace", label: "Trazar a mano", ic: "freehand" },
       { id: "points", label: "Por puntos", ic: "points" },
+      ...shapeTileList().filter(t => t.id !== "rect"),
     ];
     return h("div", {},
       screenPicker(app),
@@ -237,22 +233,42 @@ function animCatalog(app, onPick, { drag = false } = {}) {
   return section(`Biblioteca de animaciones (${ANIM_LIBRARY.length})`, search, cats, grid, camFxPointer(app));
 }
 
+/** Formas para recortar una animación (o un video, una foto…): la de la superficie elegida, o la de la próxima. */
+const shapeTileList = () => SHAPE_KEYS.map(k => ({ id: k, label: SHAPES[k].name, img: shapeIcon(k) }));
+function currentShape(s) {
+  if (!s) return null;
+  if (s.type === "quad") return "rect";
+  return SHAPE_KEYS.find(k => SHAPES[k].name === s.name || s.name.startsWith(SHAPES[k].name + " ")) || null;
+}
+function shapePicker(app, { title = "🔷 Forma", open = true } = {}) {
+  const S = app.S, A = app.actions, s = app.surf();
+  const body = s
+    ? [hint("Toca una forma: la animación (o el video, la foto…) de «" + s.name + "» se recorta con ella, en el mismo sitio y tamaño."),
+       tiles(shapeTileList(), { value: currentShape(s), cols: 4, onPick: (id) => { A.setShape(id); app.renderPanel(); } })]
+    : [hint("1. Elige la forma · 2. Toca una animación: se crea ya recortada con esa forma."),
+       tiles(shapeTileList(), { value: S.animShape || "rect", cols: 4, onPick: (id) => { S.animShape = id; app.renderPanel(); } })];
+  return h("div", { class: "shapepick" }, fold(title, open, ...body));
+}
+
 const anim = {
   title: (app) => app.surf() ? `Animaciones · ${app.surf().name}` : "Animaciones",
   render(app) {
     const A = app.actions;
     const wrap = h("div", {});
     if (!app.surf()) {
-      wrap.append(hint("Toca una animación: se crea una superficie a pantalla completa con ella. Si seleccionas una superficie, la animación se pone en esa."));
+      wrap.append(hint("Toca una animación: se crea con la forma elegida (rectángulo = pantalla completa). Si seleccionas una superficie, la animación se pone en esa."));
+      wrap.append(shapePicker(app, { title: "🔷 Forma de la animación" }));
       wrap.append(hint("También puedes arrastrar una animación y soltarla encima de una superficie (en táctil: mantén pulsado y arrastra)."));
       wrap.append(animCatalog(app, (a) => {
-        A.addShape("rect");
-        A.fillFrame();
+        const k = app.S.animShape || "rect";
+        if (k === "rect") { A.addShape("rect"); A.fillFrame(); }
+        else A.addShape(k, { big: true });
         applyAnim(app, a);
       }, { drag: true }));
       return wrap;
     }
     const look = app.lookSel(), src = look.source;
+    if (!app.surf().face3d) wrap.append(shapePicker(app, { title: "🔷 Forma de la animación", open: false }));
     wrap.append(animCatalog(app, (a) => applyAnim(app, a), { drag: true }));
     if (src.type === "gen") {
       wrap.append(section("Ajustar la animación",
@@ -514,6 +530,7 @@ const content = {
         }
         A.setSource({ type: id });
       } }));
+    if (!s.face3d) wrap.append(shapePicker(app, { title: "🔷 Forma (círculo, corazón, estrella…)", open: false }));
     wrap.append(visualsSection(app));
     wrap.append(section("🎛 Estudio de shaders", hint("Visuales al ritmo de cada pista, tu propio código (o de Shadertoy), la IA que los escribe y un rack de efectos. «▶ Usar en la superficie» los pone aquí."),
       btn({ label: "Abrir el estudio", kind: "block primary", onClick: () => app.openStudio?.() })));
@@ -830,6 +847,7 @@ const shape = {
     const A = app.actions, S = app.S;
     const wrap = h("div", {},
       row(btn({ label: s.name, ic: "pen", kind: "wide", title: "Renombrar", onClick: () => A.rename() })),
+      shapePicker(app, { title: "🔷 Cambiar la forma", open: false }),
       section("Ajuste",
         hint("Arrastra los puntos amarillos. Con dos dedos sobre la forma la escalas y giras. Usa la cruceta para mover el punto rojo píxel a píxel."),
         toggle({ label: "Unir esquinas que coinciden", hint: "Mueve juntas las caras de un cubo o fachada", value: S.linkCorners, onChange: (v) => { S.linkCorners = v; } }),
