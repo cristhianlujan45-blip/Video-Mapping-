@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le)/);
+setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -2924,6 +2924,40 @@ await test("Nuevo proyecto: se le pone nombre, plantillas por categorías y abri
   await page.locator("#modal.show .list .item", { hasText: keptName }).getByRole("button", { name: "Abrir" }).click();
   await page.waitForFunction((n) => window.__lumamap.S.project.name === n, keptName);
   await page.evaluate(() => { const a = window.__lumamap; a.setProject(window.__npKeep); a.openTab(null); });
+});
+await test("Cámaras: buscar USB, conectar el móvil y una cámara Wi-Fi / IP por su dirección (su imagen llega a la superficie)", async () => {
+  // Una «cámara IP» de la red local que sirve una foto roja (snapshot.png).
+  const png = Buffer.from((await page.evaluate(() => { const c = Object.assign(document.createElement("canvas"), { width: 64, height: 36 }); const g = c.getContext("2d"); g.fillStyle = "#ff0000"; g.fillRect(0, 0, 64, 36); return c.toDataURL("image/png"); })).split(",")[1], "base64");
+  const { createServer: httpServer } = await import("node:http");
+  const cam = httpServer((req, res) => { res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }); res.end(png); });
+  await new Promise(r => cam.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${cam.address().port}/snapshot.png`;
+  try {
+    await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.select(null); a.actions.addShape("rect"); a.actions.setSource({ type: "camera" }); a.openTab("content"); });
+    const pick = page.locator("#panelBody .campick");
+    await pick.waitFor();
+    assert.match(await pick.textContent(), /USB.*Wi-Fi/);
+    assert.ok(await pick.getByRole("button", { name: "🔄 Buscar cámaras" }).count());
+    await pick.getByRole("button", { name: "＋ Conectar cámara" }).click();
+    const dlg = page.locator("#modal.show .camconnect");
+    await dlg.waitFor();
+    for (const t of ["USB y externas", "El móvil como cámara", "Cámara Wi-Fi / IP"]) assert.ok((await dlg.textContent()).includes(t), t);
+    // Una dirección de internet no se acepta; una de la red local sí, tras probarla.
+    await dlg.getByRole("textbox", { name: "Dirección de la cámara IP" }).fill("http://example.com/cam.mjpg");
+    await dlg.getByRole("button", { name: "Probar y añadir" }).click();
+    assert.match(await dlg.textContent(), /Solo cámaras de tu red/);
+    await dlg.getByRole("textbox", { name: "Nombre de la cámara IP" }).fill("Cámara del escenario");
+    await dlg.getByRole("textbox", { name: "Dirección de la cámara IP" }).fill(url);
+    await dlg.getByRole("button", { name: "Probar y añadir" }).click();
+    await page.waitForFunction((u) => window.__lumamap.lookSel()?.source.camId === "ip:" + u, url, { timeout: 15000 });
+    // La imagen roja de la cámara llega a la superficie (en la vista previa del editor).
+    await page.waitForFunction(() => { const a = window.__lumamap; return !!a.lookSel() && document.querySelector("#panelBody .campick select")?.selectedOptions[0]?.textContent.includes("Cámara del escenario"); }, null, { timeout: 15000 });
+    const got = await page.evaluate(async (u) => { const S = await import("./js/sources.js"); const c = await S.getCamera("ip:" + u); return { w: c.el.naturalWidth, ip: !!c.ip }; }, url);
+    assert.deepEqual(got, { w: 64, ip: true });
+  } finally {
+    cam.close();
+    await page.evaluate(() => { const a = window.__lumamap; localStorage.removeItem("lumamap:ipcams"); a.actions.remove(); a.openTab(null); }).catch(() => {});
+  }
 });
 await test("Videos HAP: un .mov Hap Q se importa sin convertir, se ve igual que en ffmpeg (tarjeta y procesador) y se reproduce y salta", async () => {
   const fx = (n) => fs.readFileSync(new URL("./fixtures/hap/" + n, import.meta.url));

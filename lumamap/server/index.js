@@ -12,6 +12,8 @@ import dgram from "node:dgram";
 import os from "node:os";
 import { decodeOSC, encodeOSC } from "./osc.js";
 import { FrameHub, ChannelHubs, parseChannelFrame } from "./stream.js";
+import { ipcamFetch } from "./ipcam.js";
+import { Readable } from "node:stream";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
@@ -336,6 +338,17 @@ export function createServer({ port = 8080, host = "0.0.0.0", osc = true, oscPor
       return;
     }
     // Salida por red (MJPEG): con código, hay que pasarlo en la dirección (?pin=1234).
+    // Cámaras Wi-Fi / IP de la red local (MJPEG o JPG) por el mismo origen que la página.
+    if (url.pathname === "/__ipcam") {
+      ipcamFetch(url.searchParams.get("u")).then((r) => {
+        if (!r.body) { res.writeHead(r.status || 502, { "content-type": "text/plain; charset=utf-8" }); res.end(r.error || "error"); return; }
+        res.writeHead(200, { "content-type": r.headers.get("content-type"), "cache-control": "no-store" });
+        const rd = Readable.fromWeb(r.body);
+        rd.on("error", () => res.destroy()); res.on("close", () => rd.destroy());
+        rd.pipe(res);
+      }).catch(() => { try { res.writeHead(502); res.end(); } catch {} });
+      return;
+    }
     if (url.pathname === "/stream.mjpg" || url.pathname === "/frame.jpg" || url.pathname === "/stream/channels") {
       if (PIN) { const c = pinCheck(req.socket.remoteAddress || "", url.searchParams.get("pin")); if (!c.ok) { res.writeHead(c.locked ? 429 : 401, { "content-type": "text/plain; charset=utf-8" }); res.end(pinMsg(c)); return; } }
       if (url.pathname === "/stream/channels") { res.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-store" }); res.end(JSON.stringify({ channels: netHubs.list() })); return; }

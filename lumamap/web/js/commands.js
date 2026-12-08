@@ -113,6 +113,7 @@ export function buildCommands(app) {
   add("Ayuda", "help", "Ayuda y atajos", () => A.help(), { keys: "F1", ic: "help" });
   add("Ayuda", "tutorial", "Tutorial guiado: activar o desactivar", () => { const on = !tutorialOn(); setTutorial(on, app); toast(on ? "Tutorial activado" : "Tutorial desactivado"); }, { ic: "help" });
   add("Ayuda", "lessonNodes", "Aprender los nodos y las señales (lección paso a paso)", () => import("./panels-assistant.js").then(m => { m.aiOf(app); app.academy.start(11); }), { ic: "link" });
+  add("Conexiones", "cameras", "Conectar cámaras (USB, externas, Wi-Fi / IP)", () => import("./panels-cameras.js").then(m => m.openCameraConnect(app)), { ic: "camera" });
   add("Conexiones", "midi", "Conectar controlador MIDI", () => A.midi(), { ic: "midi" });
   add("Conexiones", "remote", "Control desde el móvil y OSC", () => A.remoteInfo(), { ic: "live" });
   add("Show", "emergency", "EMERGENCIA: salida segura inmediata", A.emergency, { keys: "Ctrl+Shift+E", ic: "blackout" });

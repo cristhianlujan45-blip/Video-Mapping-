@@ -777,6 +777,15 @@ app.whenReady().then(() => {
       if (made.length) log("info", "Accesos directos creados: " + made.join(", "));
     } catch (e) { log("warn", "Accesos directos: " + (e?.message || e)); }
   }, 3000);
+  let ipcamMod = null;
+  const ipcamResponse = async (u) => {
+    try {
+      ipcamMod ||= await import(require("node:url").pathToFileURL(path.join(__dirname, "server", "ipcam.js")).href);
+      const r = await ipcamMod.ipcamFetch(u, (url, o) => net.fetch(url, { ...o, bypassCustomProtocolHandlers: true }));
+      if (!r.body) return new Response(r.error || "error", { status: r.status || 502 });
+      return new Response(r.body, { headers: { "content-type": r.headers.get("content-type"), "cache-control": "no-store" } });
+    } catch (e) { log("ipcam", String(e?.message || e)); return new Response("error", { status: 502 }); }
+  };
   protocol.handle("app", (req) => {
     let p = decodeURIComponent(new URL(req.url).pathname);
     // Videos optimizados (carpeta temporal): la app los lee una vez y los guarda en su biblioteca.
@@ -785,6 +794,8 @@ app.whenReady().then(() => {
       if (!fs.existsSync(f)) return new Response("404", { status: 404 });
       return new Response(fs.readFileSync(f), { headers: { "content-type": f.endsWith(".png") ? "image/png" : "video/mp4" } });
     }
+    // Cámaras Wi-Fi / IP de la red local (MJPEG o JPG): la imagen llega por app:// y se dibuja sin CORS.
+    if (p === "/__ipcam") return ipcamResponse(new URL(req.url).searchParams.get("u"));
     if (p === "/" || !p) p = "/index.html";
     const file = path.normalize(path.join(WEB, p));
     if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile())

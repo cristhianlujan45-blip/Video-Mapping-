@@ -6,6 +6,7 @@ import { getMedia } from "./store.js";
 import { HapVideo, hapInfo } from "./happlay.js";
 import { stepTransport, isPlain } from "./transport.js";
 import { isPhoneKey, phoneStream, waitPhone, listPhones, onPhoneChange } from "./phonecam.js";
+import { isIpKey, openIpCam, ipCamEntries } from "./ipcam.js";
 
 export const ACCEPT = "image/*,video/*,.gif,.webp,.mp4,.webm,.mov,.mkv,.m4v,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.mts,.m2ts,.3gp,.mxf";
 
@@ -218,6 +219,7 @@ export function setCameraFacing(f) {
  * móvil puede cambiar de pista (Wi-Fi → cable): entonces hay que volver a abrirla.
  */
 function stale(key, c) {
+  if (c.ip) return !!c.lostAt;   // cámara IP: se cortó la imagen
   if (!c.stream.getVideoTracks().some(t => t.readyState === "live")) return true;
   if (isPhoneKey(key)) { const cur = phoneStream(key); return !!cur && cur !== c.stream; }
   return false;
@@ -226,6 +228,7 @@ function dropStale(key) {
   const c = cams.get(key);
   if (!c || !stale(key, c)) return false;
   cams.delete(key);
+  if (c.ip) { c.stop(); lost.set(key, Date.now()); return true; }
   try { c.el.pause(); c.el.srcObject = null; } catch {}
   return true;
 }
@@ -234,6 +237,13 @@ export function getCamera(key = "default") {
   if (cams.has(key)) return Promise.resolve(cams.get(key));
   if (opening.has(key)) return opening.get(key);
   const p = (async () => {
+    // Cámara Wi-Fi / IP (MJPEG o foto JPG por HTTP): una imagen que se renueva sola.
+    if (isIpKey(key)) {
+      let cam;
+      try { cam = await openIpCam(key); } catch (e) { lost.set(key, Date.now()); throw e; }
+      cams.set(key, cam); lost.delete(key);
+      return cam;
+    }
     let stream;
     if (isPhoneKey(key)) stream = phoneStream(key) || await waitPhone(key);   // móvil por Wi-Fi/USB (WebRTC)
     else {
@@ -261,6 +271,7 @@ export function getCamera(key = "default") {
 export function cameraIfReady(key = "default") {
   if (dropStale(key)) { getCamera(key).catch(() => {}); return null; }
   const c = cams.get(key) || null;
+  if (c?.ip) return c;
   // Un video de cámara que se quedó en pausa (play() falló al abrir, pestaña en segundo plano…) vuelve a andar.
   if (c && c.el.paused && !c.retrying) { c.retrying = true; c.el.play().catch(() => {}).finally(() => { c.retrying = false; }); }
   return c;
@@ -288,7 +299,8 @@ export function offlineImage() {
 export function stopCamera(key) {
   for (const [k, c] of [...cams]) {
     if (key && k !== key) continue;
-    if (!isPhoneKey(k)) c.stream.getTracks().forEach(t => t.stop());   // el video del móvil lo gestiona phonecam.js
+    if (c.ip) c.stop();
+    else if (!isPhoneKey(k)) c.stream.getTracks().forEach(t => t.stop());   // el video del móvil lo gestiona phonecam.js
     cams.delete(k);
   }
 }
@@ -330,7 +342,7 @@ export async function listCameras() {
     });
   } catch {}
   // Y los móviles conectados por Wi-Fi o cable USB (página de cámara de LumaMap).
-  return [...out, ...listPhones().filter(p => p.online || cams.has(p.id))];
+  return [...out, ...listPhones().filter(p => p.online || cams.has(p.id)), ...ipCamEntries()];
 }
 // Un móvil que vuelve (o manda un video nuevo): se recoge solo, como una webcam que se vuelve a enchufar.
 onPhoneChange((key) => {

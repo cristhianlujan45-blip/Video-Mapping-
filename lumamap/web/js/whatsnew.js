@@ -33,6 +33,7 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["📷 Conectar cámaras USB, externas y Wi-Fi / IP", "En Contenido → Cámara: «Buscar cámaras» para las USB y capturadoras HDMI, el móvil por Wi-Fi o cable, y cámaras de red por su dirección MJPEG o JPG.", () => import("./panels-cameras.js").then(m => m.openCameraConnect(app))],
       ["🎓 Modo tutorial siempre a mano", "Botón «🎓 Tutorial» arriba: 24 capítulos cortos, también cómo crear un proyecto con nombre, animaciones con forma y el mosaico. Funciona sin IA.", () => app.startTutorial?.()],
       ["Inicio y Nuevo proyecto más claros", "Ponle nombre al proyecto y elige con qué empezar por categorías (Empezar rápido, Objetos y edificios, Especiales), o sigue con uno guardado. El menú ☰ va por orden: Proyecto, Aprender, Crear, Grabar…", () => app.actions.newProject()],
       ["🔷 Animaciones con forma", "En Animaciones elige una forma (círculo, triángulo, estrella, corazón, luna, nube, rayo… 20 en total) y toca una animación: se crea ya recortada. Con una superficie elegida, «Forma» la cambia sin perder el contenido.", () => { app.S.sel = null; app.openTab("anim"); }],

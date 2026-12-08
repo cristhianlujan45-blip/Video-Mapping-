@@ -245,6 +245,12 @@ GPU muestra «no disponible» si Windows no lo expone.
   Categorías de animaciones con nombres claros: 🔥 Las más vistas, 🎵 Bailan con la música,
   🔷 Figuras y geometría, 🌀 Abstractas, 💜 Neón y retro, 💡 Luces y láseres, 🎉 Fiesta,
   🌿 Naturaleza, 🌌 Espacio y 📐 Para calibrar.
+- **📷 Conectar cámaras**: Contenido → Cámara (y ☰ → Conexiones) → «＋ Conectar cámara». **USB y
+  externas** (webcams, capturadoras HDMI, sensores 3D, OBS/DroidCam): enchúfala y pulsa «🔄 Buscar
+  cámaras». **El móvil** por Wi-Fi (código QR) o cable USB en Android. **Cámara Wi-Fi / IP**: escribe
+  su dirección MJPEG o JPG (p. ej. `http://192.168.1.50:8080/video` o
+  `http://usuario:clave@192.168.1.70/snapshot.jpg`); se prueba y queda guardada. Solo direcciones de tu
+  red local. RTSP: **EN DESARROLLO**. Trasera/Frontal solo aparece en móvil y tablet.
 - **🎓 Modo tutorial**: botón «🎓 Tutorial» arriba (y en el inicio y en ☰ → 2 · Aprender). 24
   capítulos cortos con actividades que se comprueban solas, entre ellos «Tu proyecto: nombre y
   plantilla», «Animaciones con forma» y «Algo distinto en cada pantalla (mosaico)». Funciona sin IA.

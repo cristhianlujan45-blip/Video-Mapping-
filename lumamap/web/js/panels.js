@@ -20,6 +20,7 @@ import { visualsSection } from "./panels-visuals.js";
 import { myPanelSection } from "./panels-mypanel.js";
 import { deckSection } from "./panels-deck.js";
 import { openPhoneCam } from "./panels-phonecam.js";
+import { openCameraConnect, revealCameras } from "./panels-cameras.js";
 import { canConvert } from "./convqueue.js";
 import { PLAY_MODES, SYNC_BEATS, DEFAULT_PLAY } from "./transport.js";
 import { h, section, row, btn, slider, segmented, toggle, swatches, stepper, tiles, hint, toast, dialog, closeDialog, lazyThumb, draggable } from "./ui.js";
@@ -30,7 +31,7 @@ import { timersSection } from "./panels-timers.js";
 import { controllersSection } from "./panels-controllers.js";
 import { STYLES } from "./renderer.js";
 import { ANALOG_KEYS, PHOSPHOR_TYPES, SLIT_DIRS, FILM_STOCKS } from "./analog.js";
-import { TEXT_ANIMS, listCameras, cameraFacing, setCameraFacing } from "./sources.js";
+import { TEXT_ANIMS, listCameras, cameraFacing, setCameraFacing, cameraName } from "./sources.js";
 import { BODY_MODES, SENSOR_ZONES, bodyTracker } from "./body.js";
 import { PRO_PANELS, PRO_TABS } from "./panels-pro.js";
 import { DMX_PANELS, DMX_TABS } from "./panels-dmx.js";
@@ -296,19 +297,25 @@ function rotateFitSection(app) {
 }
 
 /* ---------------------------------------------------------------- En vivo */
-/** Selector de cámara: la predeterminada (trasera / frontal) o cualquier cámara conectada. */
+/** Selector de cámara: la predeterminada, USB/externas, el móvil o una cámara Wi-Fi / IP. */
 function cameraPicker(app, value, onChange) {
-  const sel = h("select", { class: "sel" }, h("option", { value: "" }, "Predeterminada del dispositivo"));
+  const sel = h("select", { class: "sel", "aria-label": "Cámara" }, h("option", { value: "" }, "Predeterminada del equipo"));
   sel.value = value;
   sel.addEventListener("change", () => onChange(sel.value));
-  listCameras().then((list) => {
-    list.forEach((c) => sel.append(h("option", { value: c.id }, c.label)));
+  const fill = () => listCameras().then((list) => {
+    sel.replaceChildren(h("option", { value: "" }, "Predeterminada del equipo"));
+    list.forEach((c) => sel.append(h("option", { value: c.id }, (c.kind === "ip" ? "📡 " : c.kind === "phone" ? "📱 " : "📷 ") + cameraName(c))));
     if (value && !list.some(c => c.id === value)) sel.append(h("option", { value }, "Cámara no conectada"));
     sel.value = value;
   });
-  return h("div", {},
-    h("div", { class: "lbl" }, "Cámara (puedes usar varias: USB, capturadora, la del móvil…)"), sel,
-    value ? null : segmented({ options: [["environment", "Trasera"], ["user", "Frontal"]], value: cameraFacing(), small: true, onChange: (v) => { setCameraFacing(v); app.renderPanel(); } }));
+  fill();
+  // Trasera / frontal solo tiene sentido en el móvil o la tablet.
+  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return h("div", { class: "campick" },
+    h("div", { class: "lbl" }, "Cámara: USB, externa, capturadora HDMI, el móvil o Wi-Fi / IP"), sel,
+    row(btn({ label: "🔄 Buscar cámaras", kind: "wide", title: "Enchufa la cámara USB y pulsa aquí", onClick: async () => { const ok = await revealCameras(); await fill(); toast(ok ? "Lista de cámaras actualizada" : "Permite el acceso a la cámara para ver sus nombres", ok ? "" : "err"); } }),
+      btn({ label: "＋ Conectar cámara", kind: "wide primary", title: "USB, el móvil por Wi-Fi o cable, o una cámara Wi-Fi / IP", onClick: () => openCameraConnect(app, { current: value, onPick: (id) => { onChange(id); app.renderPanel(); } }) })),
+    !value && touch ? segmented({ options: [["environment", "Trasera"], ["user", "Frontal"]], value: cameraFacing(), small: true, onChange: (v) => { setCameraFacing(v); app.renderPanel(); } }) : null);
 }
 
 /** Miniatura de un contenido (para las cubiertas A / B del mezclador). */
@@ -1313,6 +1320,7 @@ const menu = {
         item("camera", S.rec ? "Detener grabación" : "Grabar video de la salida", A.record, "Guarda el show en video (con la música si el micrófono está activo) · Ctrl+R"),
         item("photo", "Capturar imagen de la salida", A.snapshot, "PNG a la resolución de salida"))),
       section("Conexiones", h("div", { class: "list" },
+        item("camera", "📷 Conectar cámaras (USB, externas, Wi-Fi / IP)", () => openCameraConnect(app), "Webcams y capturadoras USB, el móvil por Wi-Fi o cable y cámaras de red por su dirección"),
         item("camera", "Móvil o cámara para lo interactivo", () => openPhoneCam(app), window.LumaDesktop ? "Android por cable USB (se activa solo), o cualquier móvil por Wi-Fi" : "Cualquier móvil por Wi-Fi"),
         item("midi", "Conectar controlador MIDI", () => { A.midi(); if (S.pro) app.openTab("control"); }, S.pro ? "Asigna cualquier control con clic derecho → Aprender" : "Activa el Modo profesional para asignar knobs y faders"),
         item("live", "Control desde el móvil y OSC", () => A.remoteInfo(), "Maneja el show desde el navegador del teléfono o desde una mesa OSC"))),

@@ -5,6 +5,7 @@ import dgram from "node:dgram";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { computeAcceptKey, encodeFrame, decodeFrames, createServer, startHttps } from "../server/index.js";
+import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
@@ -310,6 +311,39 @@ await test("con código (PIN): los proyectos no se leen ni se sobrescriben desde
   } finally { s4.closeAllConnections?.(); s4.close(); }
 });
 srv.osc.close();
+await test("cámaras Wi-Fi / IP: el puente /__ipcam trae MJPEG y JPG de la red local y nada de internet", async () => {
+  const { isLocalHost } = await import("../server/ipcam.js");
+  for (const ok of ["192.168.1.50", "10.0.0.2", "172.20.1.1", "127.0.0.1", "camara", "cam-1.local", "169.254.3.4"]) assert.ok(isLocalHost(ok), ok);
+  for (const no of ["8.8.8.8", "example.com", "172.32.0.1", "192.169.1.1", "999.1.1.1", ""]) assert.ok(!isLocalHost(no), no);
+  const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
+  let auth = "";
+  const cam = http.createServer((req, res) => {
+    auth = req.headers.authorization || "";
+    if (req.url === "/snapshot.jpg") { res.writeHead(200, { "content-type": "image/jpeg" }); res.end(JPG); return; }
+    if (req.url === "/page") { res.writeHead(200, { "content-type": "text/html" }); res.end("<html>"); return; }
+    res.writeHead(200, { "content-type": "multipart/x-mixed-replace; boundary=frame" });
+    res.write("--frame\r\nContent-Type: image/jpeg\r\n\r\n"); res.write(JPG); res.end("\r\n--frame--\r\n");
+  });
+  await new Promise(r => cam.listen(0, "127.0.0.1", r));
+  const cu = `http://127.0.0.1:${cam.address().port}`;
+  try {
+    let r = await fetch(`${base}/__ipcam?u=${encodeURIComponent(cu + "/snapshot.jpg")}`);
+    assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "image/jpeg");
+    assert.deepEqual(Buffer.from(await r.arrayBuffer()), JPG);
+    r = await fetch(`${base}/__ipcam?u=${encodeURIComponent(cu.replace("//", "//ana:secreto@") + "/video")}`);
+    assert.match(r.headers.get("content-type"), /^multipart\/x-mixed-replace/);
+    assert.ok((await r.arrayBuffer()).byteLength > JPG.length);
+    assert.equal(auth, "Basic " + Buffer.from("ana:secreto").toString("base64"), "usuario y contraseña de la dirección");
+    assert.equal((await fetch(`${base}/__ipcam?u=${encodeURIComponent(cu + "/page")}`)).status, 415, "una página no es una imagen");
+    assert.equal((await fetch(`${base}/__ipcam?u=${encodeURIComponent("http://8.8.8.8/x.jpg")}`)).status, 403, "internet no");
+    assert.equal((await fetch(`${base}/__ipcam?u=${encodeURIComponent("file:///etc/passwd")}`)).status, 400);
+  } finally { cam.close(); }
+  const W = await import("../web/js/ipcam.js");
+  assert.deepEqual(W.normalizeIpUrl("192.168.1.50:8080/video"), { ok: true, url: "http://192.168.1.50:8080/video" });
+  assert.ok(W.normalizeIpUrl("rtsp://192.168.1.5/live").rtsp);
+  assert.ok(!W.normalizeIpUrl("http://example.com/cam.mjpg").ok);
+  assert.ok(W.isSnapshotUrl("http://x/snapshot.jpg") && !W.isSnapshotUrl("http://x/video"));
+});
 srv.closeAllConnections?.();
 srv.close();
 report();
