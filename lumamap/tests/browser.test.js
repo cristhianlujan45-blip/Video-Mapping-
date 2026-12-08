@@ -1723,7 +1723,7 @@ await test("holograma: asistente fácil (escenario como Tupac, 2 proyectores), u
   await page.waitForFunction(() => { const a = window.__lumamap, P = a.S.project, sc = P.scenes.find(s => s.id === P.sceneId); return sc.looks[P.surfaces.find(s => s.holo).id].source.type === "gen"; }, null, { timeout: 20000 });
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => document.querySelector("#gl").getContext("webgl2").getError()), 0);
-  await page.getByRole("button", { name: "Cerrar" }).click();
+  await page.getByRole("button", { name: "Cerrar" }).filter({ hasText: "Cerrar" }).click();   // (el de abajo; la ✕ de arriba también se llama «Cerrar»)
   await page.evaluate(() => { const a = window.__lumamap, P = a.S.project; P.surfaces = P.surfaces.filter(x => !x.holo); for (const n of [1, 2]) delete P.settings.screens[n].edge; a.changed({ panel: true }); });
 });
 await test("objetos 3D: «hazme un carro» desde la IA sin conexión, vista previa girando y se proyecta en una superficie", async () => {
@@ -1867,7 +1867,7 @@ void main(){ float v = 0.5 + 0.5 * sin(isf_FragNormCoord.x * freq + TIME); gl_Fr
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".plugins").getByRole("button", { name: /Instalar plugin/ }).click()]);
   await chooser.setFiles(fsFile);
   await page.locator(".plugins .item", { hasText: "Ondas de prueba" }).waitFor();
-  await page.locator("#modal").getByRole("button", { name: "Cerrar" }).click();
+  await page.locator("#modal").getByRole("button", { name: "Cerrar" }).filter({ hasText: "Cerrar" }).click();   // (el de abajo, no la ✕)
   // Una superficie con el shader (desde el catálogo de animaciones, categoría 🧩).
   const id = await page.evaluate(() => { const a = window.__lumamap; a.actions.addShape("rect"); a.actions.setSource({ type: "gen" }); a.openTab(null); a.openTab("content"); return a.S.sel; });
   await page.locator("#panelBody .chip", { hasText: "🧩 Ondas de prueba" }).click();

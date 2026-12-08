@@ -286,6 +286,29 @@ await test("con código (PIN): una cámara sin el código no entra y el motor no
   display.sock.end(); good.sock.end();
   s2.closeAllConnections?.(); s2.close();
 });
+await test("con código (PIN): los proyectos no se leen ni se sobrescriben desde otro equipo sin él, y 5 fallos = 1 minuto de espera", async () => {
+  const { pinCheck } = await import("../server/index.js");
+  const lan = Object.values(os.networkInterfaces()).flat().find(a => a && (a.family === "IPv4" || a.family === 4) && !a.internal)?.address;
+  const s4 = createServer({ port: 0, osc: false, pin: "2468" });
+  await new Promise(r => s4.listen(0, "0.0.0.0", r));
+  try {
+    const port = s4.address().port;
+    // Este mismo equipo (la app): sin código, como siempre.
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/projects`)).status, 200);
+    if (lan) {   // otro equipo de la red (la IP de la red local de esta máquina no es «este equipo»)
+      assert.equal((await fetch(`http://${lan}:${port}/api/projects`)).status, 401);
+      assert.equal((await fetch(`http://${lan}:${port}/api/projects`, { method: "POST", body: JSON.stringify(createProject("Intruso")) })).status, 401);
+      assert.ok(!fs.existsSync(new URL("../data/Intruso.json", import.meta.url)), "no escribió nada");
+      assert.equal((await fetch(`http://${lan}:${port}/api/projects`, { headers: { "x-lumamap-pin": "2468" } })).status, 200);
+    } else console.log("    (sin red local: solo se prueba el bloqueo)");
+    // Fuerza bruta: 5 códigos malos desde una dirección → espera; el bueno tampoco entra hasta que pase.
+    const ip = "203.0.113.9";
+    for (let i = 0; i < 4; i++) assert.deepEqual(pinCheck(ip, "000" + i), { ok: false, locked: 0 });
+    assert.equal(pinCheck(ip, "0009").locked, 60);
+    assert.equal(pinCheck(ip, "2468").ok, false, "bloqueado aunque acierte");
+    assert.equal(pinCheck("203.0.113.10", "2468").ok, true, "las demás direcciones siguen igual");
+  } finally { s4.closeAllConnections?.(); s4.close(); }
+});
 srv.osc.close();
 srv.closeAllConnections?.();
 srv.close();

@@ -157,7 +157,7 @@ const trackingPanel = {
     const wrap = h("div", { class: "trk" });
 
     // ---- Fuente ----
-    const camSel = h("select", { class: "text-in small" }, h("option", { value: "" }, "Cámara por defecto"));
+    const camSel = h("select", { class: "text-in small", "aria-label": "Cámara" }, h("option", { value: "" }, "Cámara por defecto"));
     listCameras().then(cs => { for (const c of cs) camSel.append(h("option", { value: c.id, selected: c.id === cfg.camId }, c.label)); });
     camSel.addEventListener("change", () => set(() => { T.stop(); cfg.camId = camSel.value; }, true));
     wrap.append(section("Fuente",

@@ -19,6 +19,8 @@ export function h(tag, attrs = {}, ...children) {
     if (c === null || c === undefined || c === false) continue;
     el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
+  // Campos con solo un texto de ejemplo: ese texto es también su nombre para los lectores de pantalla.
+  if ((tag === "input" || tag === "textarea") && attrs?.placeholder && !attrs["aria-label"] && !attrs.title) el.setAttribute("aria-label", attrs.placeholder);
   return el;
 }
 
@@ -30,8 +32,11 @@ export function section(title, ...children) {
 
 export function row(...children) { return h("div", { class: "row" }, ...children); }
 
+/** Nombre por defecto de los botones que solo llevan icono (para lectores de pantalla y el globo de ayuda). */
+const ICON_NAMES = { trash: "Eliminar", eye: "Ocultar", eyeoff: "Mostrar", pen: "Editar", close: "Cerrar", undo: "Deshacer", redo: "Rehacer",
+  left: "Menos", right: "Más", up: "Subir", down: "Bajar", lock: "Desbloquear", unlock: "Bloquear", play: "Reproducir", pause: "Pausa", plus: "Añadir", copy: "Duplicar" };
 export function btn({ label = "", ic, onClick, kind = "", title, disabled, active }) {
-  const b = h("button", { class: `btn ${kind} ${active ? "on" : ""}`, title: title || label, disabled, onclick: onClick });
+  const b = h("button", { class: `btn ${kind} ${active ? "on" : ""}`, title: title || label || ICON_NAMES[ic] || "", disabled, onclick: onClick });
   b.innerHTML = (ic ? icon(ic) : "") + (label ? `<span>${esc(label)}</span>` : "");
   return b;
 }

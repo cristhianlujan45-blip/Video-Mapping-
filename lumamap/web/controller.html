@@ -72,7 +72,7 @@ function start() {
     onAuth: (m) => {
       $("pinbox").style.display = m.ok ? "none" : "flex";
       $("ui").style.display = m.ok ? "contents" : "none";
-      if (!m.ok) netEl.textContent = pin ? "PIN incorrecto" : "Se necesita el PIN";
+      if (!m.ok) netEl.textContent = m.locked ? `Demasiados intentos: espera ${m.locked} s` : pin ? "PIN incorrecto" : "Se necesita el PIN";
       else if (pin) localStorage.setItem("lumamap:pin", pin);
     },
     onState: st => {

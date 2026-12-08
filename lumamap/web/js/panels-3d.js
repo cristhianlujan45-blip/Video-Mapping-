@@ -29,8 +29,8 @@ function vec3(label, arr, k, onChange, step) {
   return h("div", { class: "vec3" }, h("span", { class: "lab" }, label),
     ...[0, 1, 2].map(i => h("label", {}, h("small", {}, "XYZ"[i]), num(arr[i] * k, (v) => { arr[i] = v / k; onChange(); }, { step }))));
 }
-function selectEl(options, value, onChange) {
-  const sel = h("select", { class: "text-in small" });
+function selectEl(options, value, onChange, label) {
+  const sel = h("select", { class: "text-in small", "aria-label": label });
   for (const [v, label] of options) sel.append(h("option", { value: v, selected: String(v) === String(value) }, label));
   sel.addEventListener("change", () => onChange(sel.value));
   return sel;
@@ -66,10 +66,10 @@ function buildToolbar(app, st) {
     else if (v) add(v);
   });
   const tool = (m, ic, title) => btn({ ic, kind: "icon", title, onClick: () => { st.setGizmoMode(m); } });
-  const modes = selectEl(Mod.VIEW_MODES, st.data.viewMode, (v) => { st.data.viewMode = v; app.changed(); });
+  const modes = selectEl(Mod.VIEW_MODES, st.data.viewMode, (v) => { st.data.viewMode = v; app.changed(); }, "Modo de vista");
   const split = selectEl([["none", "Sin dividir"], ["projector", "3D | Proyector"], ["mapping", "3D | Mapping 2D"]], st.vp?.split || "none", (v) => {
     st.vp.split = v; document.body.classList.toggle("split-mapping", v === "mapping");
-  });
+  }, "Dividir la vista");
   // Lo de siempre a la vista; el resto en «⋯» (en el teléfono no cabe todo en una fila).
   const more = h("div", { class: "ws3d-more" },
     tool("translate", "target", "Mover (G)"), tool("rotate", "rotate", "Rotar (R)"), tool("scale", "fit", "Escalar (S)"),

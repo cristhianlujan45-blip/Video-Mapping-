@@ -120,7 +120,7 @@ const interactivePanel = {
 
     // ---- 1 · Cámara ----
     // Cada cámara con su tipo detectado (sensor 3D, infrarroja, escáner, capturadora…).
-    const camSel = h("select", { class: "text-in" }, h("option", { value: "" }, "Cámara por defecto"));
+    const camSel = h("select", { class: "text-in", "aria-label": "Cámara" }, h("option", { value: "" }, "Cámara por defecto"));
     const useCam = (c) => set(() => {
       cal.camId = c?.id || "";
       // Profundidad e infrarrojos: el modo sensor se pone solo.

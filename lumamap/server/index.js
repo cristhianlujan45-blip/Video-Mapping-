@@ -103,6 +103,22 @@ const agentWaits = new Map();              // id → { resolve, timer }
 let agentSeq = 1;
 export const agentFile = () => process.env.LUMAMAP_AGENT_FILE || path.join(os.homedir(), ".lumamap", "agent.json");
 const isLoopback = (a = "") => a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
+/* Código (PIN) de 4 cifras: tras 5 intentos fallidos desde la misma dirección, esa dirección espera
+   un minuto (sin esto, probar las 10 000 combinaciones por la red lleva pocos minutos). */
+const pinFails = new Map();                // ip → { n, until }
+const PIN_TRIES = 5, PIN_LOCK_MS = 60_000;
+export function pinCheck(ip, given) {
+  if (!PIN) return { ok: true };
+  const now = Date.now(), f = pinFails.get(ip);
+  if (f && f.until > now) return { ok: false, locked: Math.ceil((f.until - now) / 1000) };
+  if (String(given || "") === PIN) { pinFails.delete(ip); return { ok: true }; }
+  if (pinFails.size > 5000) pinFails.clear();     // (memoria acotada)
+  const n = (f && !f.until ? f.n : 0) + 1;         // (tras una espera, se cuenta de nuevo)
+  if (n < PIN_TRIES) { pinFails.set(ip, { n, until: 0 }); return { ok: false, locked: 0 }; }
+  pinFails.set(ip, { n: 0, until: now + PIN_LOCK_MS });
+  return { ok: false, locked: PIN_LOCK_MS / 1000 };
+}
+const pinMsg = (c) => c.locked ? `Demasiados intentos con un código equivocado: espera ${c.locked} s.` : "Falta el código: añade ?pin=XXXX a la dirección.";
 function writeAgentFile(cfg, port) {
   try {
     fs.mkdirSync(path.dirname(cfg.file), { recursive: true, mode: 0o700 });
@@ -146,10 +162,11 @@ function handleWsMessage(client, raw) {
     // Cámara (móvil): un identificador estable para que al reconectar siga siendo «la misma cámara».
     if (client.role === "camera") client.camId = String(msg.camId || "").replace(/[^\w-]/g, "").slice(0, 40) || "movil" + client.id;
     // Con código: los mandos y las cámaras deben enviarlo; el motor (display) solo puede ser este mismo equipo.
-    if (PIN && (client.role === "controller" || client.role === "camera")) client.ok = String(msg.pin || "") === PIN;
+    let locked = 0;
+    if (PIN && (client.role === "controller" || client.role === "camera")) { const c = pinCheck(client.sock.remoteAddress || "", msg.pin); client.ok = c.ok; locked = c.locked || 0; }
     else if (PIN && client.role === "display") client.ok = client.local;
     else client.ok = true;
-    sendJSON(client.sock, { type: "auth", ok: client.ok, needPin: !!PIN });
+    sendJSON(client.sock, { type: "auth", ok: client.ok, needPin: !!PIN, ...(locked ? { locked } : {}) });
     if (!client.ok) { setTimeout(() => { try { client.sock.end(); } catch {} }, 100); return; }
     broadcastState();
     return;
@@ -275,7 +292,13 @@ export function createServer({ port = 8080, host = "0.0.0.0", osc = true, oscPor
         ips: Object.values(os.networkInterfaces()).flat().filter(a => a && (a.family === "IPv4" || a.family === 4) && !a.internal).map(a => a.address) }));
       return;
     }
-    // API: proyectos en el backend (sincronización opcional)
+    // API: proyectos en el backend (sincronización opcional). Con código, desde otro equipo de la red
+    // hace falta el código (cabecera x-lumamap-pin o ?pin=): si no, cualquiera de la misma Wi-Fi
+    // podría leer o sobrescribir los proyectos.
+    if (url.pathname.startsWith("/api/projects") && PIN && !isLoopback(req.socket.remoteAddress)) {
+      const c = pinCheck(req.socket.remoteAddress || "", req.headers["x-lumamap-pin"] || url.searchParams.get("pin"));
+      if (!c.ok) { res.writeHead(c.locked ? 429 : 401, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify({ ok: false, error: pinMsg(c) })); return; }
+    }
     if (url.pathname === "/api/projects" && req.method === "GET") {
       const list = fs.readdirSync(DATA).filter(f => f.endsWith(".json"))
         .map(f => { try { const j = JSON.parse(fs.readFileSync(path.join(DATA, f))); return { name: j.name || f, file: f, updated: j.updatedAt || null }; } catch { return { name: f, file: f }; } });
@@ -314,7 +337,7 @@ export function createServer({ port = 8080, host = "0.0.0.0", osc = true, oscPor
     }
     // Salida por red (MJPEG): con código, hay que pasarlo en la dirección (?pin=1234).
     if (url.pathname === "/stream.mjpg" || url.pathname === "/frame.jpg" || url.pathname === "/stream/channels") {
-      if (PIN && url.searchParams.get("pin") !== PIN) { res.writeHead(401, { "content-type": "text/plain; charset=utf-8" }); res.end("Falta el código: añade ?pin=XXXX a la dirección."); return; }
+      if (PIN) { const c = pinCheck(req.socket.remoteAddress || "", url.searchParams.get("pin")); if (!c.ok) { res.writeHead(c.locked ? 429 : 401, { "content-type": "text/plain; charset=utf-8" }); res.end(pinMsg(c)); return; } }
       if (url.pathname === "/stream/channels") { res.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-store" }); res.end(JSON.stringify({ channels: netHubs.list() })); return; }
       const ch = url.searchParams.get("ch");
       if (ch) netHubs.handle(ch, url.pathname, req, res);

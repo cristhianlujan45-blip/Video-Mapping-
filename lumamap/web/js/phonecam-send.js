@@ -46,7 +46,7 @@ function connect() {
   ws.onmessage = async (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (m.type === "auth") {
-      if (!m.ok) { state(m.needPin ? "Código (PIN) incorrecto: míralo en el programa (Interactivo → Usar el móvil como cámara)." : "El programa no aceptó la conexión.", "err"); stop(false); return; }
+      if (!m.ok) { state(m.locked ? `Demasiados intentos con un código equivocado: espera ${m.locked} s y vuelve a probar.` : m.needPin ? "Código (PIN) incorrecto: míralo en el programa (Interactivo → Usar el móvil como cámara)." : "El programa no aceptó la conexión.", "err"); stop(false); return; }
       state("Conectado al programa. Enviando la cámara…");
       if (frames) startFrames();
       else {

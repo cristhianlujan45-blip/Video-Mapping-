@@ -39,7 +39,7 @@ export async function openPlugins(app) {
       h("details", { class: "fold" }, h("summary", {}, "Hacer tu propio plugin"),
         h("p", {}, "Un plugin es un archivo .json como este (efectos con los mismos ajustes de la pestaña Efectos, animaciones con su color, y shaders ISF):"),
         h("pre", { class: "code" }, EXAMPLE),
-        h("p", {}, "Shaders ISF: sirven los generadores de una pasada (con controles de número, interruptor, lista, color o punto) de editor.isf.video, Resolume o VDMX. Los que usan imágenes de entrada, audio o varias pasadas: EN DESARROLLO.")));
+        h("p", {}, "Shaders ISF de editor.isf.video, Resolume o VDMX: generadores y efectos con controles (número, interruptor, lista, color, punto), imágenes de entrada (la cámara o un video/foto de la biblioteca), audio y espectro (lo que escucha el micrófono) y varias pasadas con memoria (estelas, feedback). Imágenes empaquetadas dentro del shader (IMPORTED): EN DESARROLLO.")));
   };
   const pick = () => {
     const input = h("input", { type: "file", accept: ".json,.fs,.frag,.isf,.glsl", multiple: true, style: "display:none" });
