@@ -839,6 +839,9 @@ export function defaultSettings() {
       brightness: 1, contrast: 1, saturation: 1,
       flipH: false, flipV: false, rotate: 0,
       softEdge: { left: 0, right: 0, top: 0, bottom: 0, curve: 2.2 },
+      // Mosaico: la salida 1 lleva varias pantallas (P1, P2…) en casillas, para un «video wall
+      // controller» o un adaptador multipantalla que la reparte en varios monitores/proyectores.
+      mosaic: "",
     },
     // Grabación / transmisión
     // Grabar: formato (auto | mp4 | h265 | webm), qué suena (lo que escucha LumaMap y las pistas:
@@ -861,6 +864,37 @@ export function defaultSettings() {
     // Proyección interactiva: cámara y alineación con la proyección
     interactive: defaultInteractive(),
   };
+}
+
+/**
+ * Salida en MOSAICO (un cable HDMI → varias pantallas distintas). Un «splitter» HDMI 1×4 copia la
+ * MISMA imagen en todas sus salidas: con él no se puede. Un «video wall controller» (2×2) o un
+ * adaptador multipantalla (lado a lado) sí: reparte una imagen grande en trozos, uno por pantalla.
+ * La salida 1 dibuja entonces P1, P2, P3 y P4 cada una en su casilla, a su tamaño de composición.
+ */
+export const MOSAIC_LAYOUTS = [
+  ["", "No (una pantalla)"], ["2x1", "2 lado a lado"], ["1x2", "2 arriba y abajo"],
+  ["2x2", "4 en cuadrícula 2×2"], ["3x1", "3 lado a lado"], ["4x1", "4 lado a lado"],
+];
+/** "2x2" → { cols: 2, rows: 2 } (máx. 4 casillas, las pantallas P1…P4) o null. */
+export function mosaicGrid(v) {
+  const m = /^([1-4])x([1-4])$/.exec(String(v || ""));
+  if (!m) return null;
+  const cols = +m[1], rows = +m[2];
+  return cols * rows >= 2 && cols * rows <= 4 ? { cols, rows } : null;
+}
+/**
+ * Casillas del mosaico en un lienzo de cw×ch píxeles: [{ screen, x, y, w, h }] (y desde arriba),
+ * en orden de lectura: P1 arriba a la izquierda, P2 a su derecha… Enteras y sin huecos.
+ */
+export function mosaicTiles(grid, cw, ch) {
+  if (!grid) return [];
+  const xs = Array.from({ length: grid.cols + 1 }, (_, i) => Math.round(cw * i / grid.cols));
+  const ys = Array.from({ length: grid.rows + 1 }, (_, i) => Math.round(ch * i / grid.rows));
+  const out = [];
+  for (let r = 0; r < grid.rows; r++) for (let c = 0; c < grid.cols; c++)
+    out.push({ screen: r * grid.cols + c + 1, x: xs[c], y: ys[r], w: xs[c + 1] - xs[c], h: ys[r + 1] - ys[r] });
+  return out;
 }
 
 export const defaultScreen = () => ({ on: true, master: 1, fx: "none", strobe: 0 });

@@ -338,6 +338,24 @@ await test("efectos de pantalla y umbral de sensores", () => {
   assert.ok(M.sensorThreshold({ sens: 1 }) < M.sensorThreshold({ sens: 0 }), "más sensible = umbral más bajo");
 });
 
+await test("mosaico: un HDMI con P1…P4 en casillas (para un video wall controller)", () => {
+  assert.equal(M.mosaicGrid(""), null); assert.equal(M.mosaicGrid("1x1"), null); assert.equal(M.mosaicGrid("3x2"), null); assert.equal(M.mosaicGrid("x"), null);
+  assert.deepEqual(M.mosaicGrid("2x2"), { cols: 2, rows: 2 }); assert.deepEqual(M.mosaicGrid("4x1"), { cols: 4, rows: 1 });
+  for (const [v] of M.MOSAIC_LAYOUTS) if (v) assert.ok(M.mosaicGrid(v), v);
+  const t = M.mosaicTiles({ cols: 2, rows: 2 }, 1920, 1080);
+  assert.deepEqual(t.map(x => x.screen), [1, 2, 3, 4]);
+  assert.deepEqual(t[0], { screen: 1, x: 0, y: 0, w: 960, h: 540 });
+  assert.deepEqual(t[3], { screen: 4, x: 960, y: 540, w: 960, h: 540 });
+  // Tamaños impares: enteras, sin huecos ni solapes, cubren todo el lienzo.
+  const o = M.mosaicTiles({ cols: 3, rows: 1 }, 1001, 333);
+  assert.equal(o.reduce((a, x) => a + x.w, 0), 1001); assert.equal(o[1].x, o[0].w); assert.equal(o[2].x + o[2].w, 1001);
+  assert.ok(o.every(x => Number.isInteger(x.x) && Number.isInteger(x.w) && x.h === 333));
+  assert.deepEqual(M.mosaicTiles(null, 100, 100), []);
+  // Proyectos viejos: sin mosaico.
+  const old = M.createProject(); delete old.settings.output.mosaic;
+  assert.equal(M.normalizeProject(JSON.parse(JSON.stringify(old))).settings.output.mosaic, "");
+});
+
 console.log("== Historial ==");
 await test("deshacer / rehacer por instantáneas", () => {
   const h = new History();

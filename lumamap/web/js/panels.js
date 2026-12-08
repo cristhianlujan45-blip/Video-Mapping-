@@ -4,7 +4,7 @@
 import * as Updater from "./updater.js";
 import {
   GENERATORS, ANIM_LIBRARY, ANIM_CATEGORIES, FX_LIBRARY, FX_CATEGORIES, COLORMAPS, RECORD_QUALITIES, BLEND_MODES, BORDER_ANIMS, AUDIO_TARGETS, AUDIO_BANDS,
-  DRAW_TOOLS, DRAW_ANIMS, SHAPES, DEFAULT_FX, lookOf, SCREEN_FX, SENSOR_ACTIONS, sensorThreshold,
+  DRAW_TOOLS, DRAW_ANIMS, SHAPES, DEFAULT_FX, lookOf, SCREEN_FX, SENSOR_ACTIONS, sensorThreshold, MOSAIC_LAYOUTS, mosaicGrid,
 } from "./model.js";
 import { openMediaLibrary } from "./panels-library.js";
 import { getShader } from "./plugins.js";
@@ -890,6 +890,21 @@ const layers = {
   },
 };
 
+/** «🧩 Mosaico»: P1…P4 en un solo cable HDMI, para un controlador de videowall o un adaptador multipantalla. */
+function mosaicSection(app) {
+  const S = app.S, A = app.actions, O = S.project.settings.output, g = mosaicGrid(O.mosaic);
+  const used = new Set(S.project.surfaces.map(x => x.screen || 0));
+  const n = g ? g.cols * g.rows : 0, missing = g ? [...Array(n)].map((_, i) => i + 1).filter(k => !used.has(k)) : [];
+  return fold("🧩 Varias pantallas con un solo HDMI (mosaico)", !!g,
+    hint("Un splitter HDMI (1 entrada → 2 o 4 salidas) copia la MISMA imagen en todas: no puede mandar proyecciones distintas. Para eso, LumaMap divide su salida en mosaico y un «controlador de videowall» HDMI (2×2, 1×4…) o un adaptador multipantalla (tipo TripleHead2Go) corta cada parte hacia su pantalla."),
+    h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Reparto de la salida (Pantalla 1)")),
+    segmented({ options: MOSAIC_LAYOUTS, value: O.mosaic || "", cols: 2, small: true, onChange: (v) => { app.edit(() => { O.mosaic = v; }); app.renderPanel(); } }),
+    g ? hint(`La ventana de salida (o el HDMI del móvil) ahora lleva P1…P${n} en ${g.cols}×${g.rows}, cada una en su recuadro, en orden de lectura. Cada superficie elige su pantalla en En vivo → «Sale por».${missing.length ? ` Sin superficies todavía: ${missing.map(k => "P" + k).join(", ")}.` : ""}`) : null,
+    g ? btn({ label: S.pattern === "grid" ? "Quitar la identificación" : "Identificar pantallas (P1, P2…)", ic: "screen", kind: "block", onClick: () => A.setPattern("grid") }) : null,
+    g ? hint(`Configura el aparato en modo «${g.cols}×${g.rows}» / «videowall» y pon la composición a la resolución que acepta (p. ej. 1920×1080 para un 2×2 de 960×540 por pantalla, o 3840×1080 para 2 lado a lado). El brillo, el estrobo y el ON/OFF de cada pantalla se respetan; los efectos de color por pantalla no.`) : null,
+    hint("Sin aparato extra: cada salida física del PC es una pantalla (puertos HDMI/DisplayPort de la tarjeta gráfica, un hub DisplayPort MST o adaptadores USB → HDMI) y se abre con «Pantalla 2/3/4»."));
+}
+
 /** «📡 Salida por red»: la proyección en MJPEG para OBS, vMix, TouchDesigner o un navegador. */
 function netOutSection(app) {
   const S = app.S, A = app.actions, cfg = A.netOutCfg(), on = !!S.netOut;
@@ -1113,6 +1128,7 @@ const output = {
         });
       }
     }
+    wrap.append(mosaicSection(app));
     wrap.append(section("Esta pantalla",
       hint("Para proyector en modo espejo, Chromecast o cable HDMI duplicando la pantalla. La interfaz se oculta; toca para ver los controles."),
       btn({ label: "Usar esta pantalla como proyector", ic: "fit", kind: "bigbtn", onClick: () => A.projectHere(true) })));

@@ -197,7 +197,8 @@ export class Compositor {
    * o = { layers:[{scene, alpha}], time, levels, view, live, master, clear, solo, screen }
    */
   frame(project, o) {
-    if (!this.shared) this.frameNo = (this.frameNo || 0) + 1;   // las salidas compartidas siguen el fotograma del editor
+    // (sameFrame: otra casilla del mismo fotograma, en el mosaico: los videos no se vuelven a subir)
+    if (!this.shared && !o.sameFrame) this.frameNo = (this.frameNo || 0) + 1;   // las salidas compartidas siguen el fotograma del editor
     this.project = project;
     this.r.begin(o.clear || [0, 0, 0, 1]);
     if (o.blackout) return;

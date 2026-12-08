@@ -233,6 +233,16 @@ GPU muestra «no disponible» si Windows no lo expone.
   pantalla se enciende/apaga por separado y tiene su brillo, estrobo y efecto
   (blanco y negro, invertir, sepia, colores vivos, arcoíris, desenfoque…). En
   Windows cada pantalla se abre sola en el siguiente monitor/proyector libre.
+- **🧩 Varias pantallas con un solo HDMI (mosaico)**: Proyectar → «Varias pantallas con un solo
+  HDMI». Un *splitter* HDMI 1×2/1×4 **copia la misma imagen** en todas sus salidas, así que con él
+  no se pueden mostrar proyecciones distintas. Con el mosaico, la salida 1 lleva P1…P4 en casillas
+  (2 lado a lado, 2 arriba y abajo, 2×2, 3 o 4 lado a lado) y un **controlador de videowall HDMI**
+  (2×2, 1×4…) o un **adaptador multipantalla** (tipo TripleHead2Go) corta cada casilla hacia su
+  pantalla. Funciona en Windows, Mac, navegador y en el HDMI del móvil Android. «Identificar
+  pantallas» pone el patrón con «P1», «P2»… grande en cada una. Se respetan el brillo, el estrobo y
+  el ON/OFF de cada pantalla; los efectos de color por pantalla no. Sin aparato extra, cada salida
+  física del PC (puertos de la tarjeta gráfica, hub DisplayPort MST o adaptadores USB → HDMI) es
+  una pantalla P2–P4 aparte.
 - **Proyección interactiva (cualquier cámara o sensor)**: una cámara apuntando a la persona o al
   artista convierte su silueta en animación en tiempo real con IA (MediaPipe,
   incluida en la app, funciona sin internet): silueta animada, contorno neón,
@@ -443,7 +453,7 @@ toca el sistema (lo que en Windows hace `window.LumaDesktop` y en Android
 | Función | Windows | Android |
 |---|---|---|
 | Salida al proyector (P1) | Ventana a pantalla completa | **Igual** (HDMI / USB-C / inalámbrica con `Presentation`) |
-| Salidas P2-P4 | Ventanas en otros monitores | **No aplica:** un teléfono solo tiene una pantalla externa. P2-P4 se usan desde Windows o el navegador |
+| Salidas P2-P4 | Ventanas en otros monitores | **Adaptado:** un teléfono tiene una sola salida externa, pero con el **mosaico** lleva P1…P4 en casillas por ese HDMI hacia un controlador de videowall |
 | Detectar proyector al enchufarlo | Sí | **Igual** |
 | Luces Art-Net / sACN / RDM | Servicio en proceso aparte | **Igual** (mismo motor, sockets UDP nativos) |
 | Interfaz USB-DMX (DMX USB Pro, FTDI) | Web Serial | **Adaptado:** USB host con cable OTG (`UsbDmx.kt`). **Sin probar todavía con hardware real**; si no responde, usa Art-Net por Wi-Fi |

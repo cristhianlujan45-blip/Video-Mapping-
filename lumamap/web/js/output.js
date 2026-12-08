@@ -7,7 +7,7 @@ import { Compositor, sceneLayers } from "./compose.js";
 import { MediaPool } from "./sources.js";
 import { Link } from "./link.js";
 import { drawPattern, drawGuides, applyOutputCSS, drawSoftEdge } from "./overlay.js";
-import { normalizeProject, usedMediaIds, screenFilter, defaultScreen } from "./model.js";
+import { normalizeProject, usedMediaIds, screenFilter, defaultScreen, mosaicGrid, mosaicTiles } from "./model.js";
 import { applyModList } from "./params.js";
 import { recordLoss, readGuard, LOOP_LOSSES } from "./gpuguard.js";
 
@@ -86,7 +86,7 @@ const link = new Link("output", async (m) => {
     if (prevScene && prevScene !== project.sceneId && m.tr) tr = { fromId: m.tr.fromId, start: performance.now() - (m.tr.elapsed || 0), dur: m.tr.dur, mode: m.tr.mode };
     for (const id of usedMediaIds(project)) pool.ensure(id);
     for (const id of [...pool.items.keys()]) if (!project.media.some(md => md.id === id)) pool.remove(id);
-    hud.querySelector("small").textContent = `${SCREEN > 1 ? "Pantalla " + SCREEN + " · " : ""}${project.name} · ${project.width}×${project.height}`;
+    hud.querySelector("small").textContent = hudText();
     resize();
   } else if (m.t === "state") {
     const wasPlaying = st.playing;
@@ -115,8 +115,15 @@ const link = new Link("output", async (m) => {
 if (!host) { link.send({ t: "hello" }); pool.setPlaying(true); }
 
 function outCfg() { return project?.settings?.output || {}; }
+function hudText() {
+  const g = grid();
+  return `${SCREEN > 1 ? "Pantalla " + SCREEN + " · " : ""}${g ? `Mosaico ${g.cols}×${g.rows} (P1…P${g.cols * g.rows}) · ` : ""}${project.name} · ${project.width}×${project.height}`;
+}
+/** Mosaico (solo la salida 1): varias pantallas en casillas, para un video wall controller. */
+function grid() { return SCREEN === 1 ? mosaicGrid(outCfg().mosaic) : null; }
 function resize() {
-  const W = project?.width || 1920, H = project?.height || 1080;
+  const g = grid();
+  const W = (project?.width || 1920) * (g?.cols || 1), H = (project?.height || 1080) * (g?.rows || 1);
   const k = renderer.fitScale(W, H, outCfg().renderScale || 1); // escala de render (calidad / rendimiento)
   renderer.resize(W * k, H * k);
   ovk = Math.min(1, 2048 / Math.max(W, H));            // guías y patrones no necesitan 8K
@@ -153,7 +160,7 @@ function tick() {
     if (!hostFrame) { hostLost(); return; }
     if (project !== hostFrame.project) {
       project = hostFrame.project;
-      hud.querySelector("small").textContent = `${SCREEN > 1 ? "Pantalla " + SCREEN + " · " : ""}${project.name} · ${project.width}×${project.height}`;
+      hud.querySelector("small").textContent = hudText();
     }
     st = hostFrame.state;
   }
@@ -168,24 +175,42 @@ function tick() {
   resize();
   const time = hostFrame ? hostFrame.time : st.playing ? now / 1000 + timeOffset : frozenTime;
   // Control de esta pantalla: encendida, brillo, estrobo y efecto propio.
-  const sc = RP.project.settings.screens?.[SCREEN] || defaultScreen();
-  const strobeOff = sc.strobe > 0 && Math.floor(now / 1000 * sc.strobe * 2) % 2 === 1;
-  applyOutputCSS([glCanvas], oc, screenFilter(sc.fx, now / 1000));
+  const scOf = (n) => RP.project.settings.screens?.[n] || defaultScreen();
+  const offOf = (c) => c.strobe > 0 && Math.floor(now / 1000 * c.strobe * 2) % 2 === 1;
+  const sc = scOf(SCREEN), g = grid();
+  // (en mosaico, el efecto de color de cada pantalla no se puede: es un filtro de toda la ventana)
+  applyOutputCSS([glCanvas], oc, g ? "" : screenFilter(sc.fx, now / 1000));
   applyOutputCSS([ov], oc);
   const W = project.width, H = project.height;
-  const k = renderer.fitScale(W, H, oc.renderScale || 1);
-  const view = { sx: k, sy: k, tx: 0, ty: 0 };
   if (tr && now - tr.start > tr.dur) tr = null;
-  comp.frame(RP.project, {
-    layers: hostFrame ? hostFrame.layers : sceneLayers(RP.project, tr, now), time, levels: hostFrame ? hostFrame.levels : liveLevels(now), view,
-    master: RP.master * (sc.master ?? 1), blackout: st.blackout || !!st.pattern || !sc.on || strobeOff, clear: [0, 0, 0, 1], live: st.live || null, screen: SCREEN,
+  const layers = hostFrame ? hostFrame.layers : sceneLayers(RP.project, tr, now), levels = hostFrame ? hostFrame.levels : liveLevels(now);
+  // Casillas: una sola (toda la ventana) o una por pantalla del mosaico (P1, P2… en orden de lectura).
+  const cw = renderer.canvas.width, chh = renderer.canvas.height;
+  const tiles = g ? mosaicTiles(g, cw, chh) : [{ screen: SCREEN, x: 0, y: 0, w: cw, h: chh }];
+  const gl = renderer.gl;
+  if (g) { renderer.begin([0, 0, 0, 1]); gl.enable(gl.SCISSOR_TEST); }
+  tiles.forEach((t, i) => {
+    const c = scOf(t.screen), k = Math.min(t.w / W, t.h / H);
+    if (g) gl.scissor(t.x, chh - t.y - t.h, t.w, t.h);
+    comp.frame(RP.project, {
+      layers, time, levels, view: { sx: k, sy: k, tx: t.x + (t.w - W * k) / 2, ty: t.y + (t.h - H * k) / 2 },
+      master: RP.master * (c.master ?? 1), blackout: st.blackout || !!st.pattern || !c.on || offOf(c), clear: [0, 0, 0, 1], live: st.live || null, screen: t.screen, sameFrame: i > 0,
+    });
   });
-  octx.setTransform(ovk, 0, 0, ovk, 0, 0);
-  octx.clearRect(0, 0, W, H);
-  if (st.pattern) drawPattern(octx, st.pattern, W, H);
-  if (st.guides) drawGuides(octx, project, { sx: 1, sy: 1, tx: 0, ty: 0 }, { selectedId: st.sel, pointIdx: st.point, scale: W / 1280 });
-  // Bordes suaves: los generales de la salida y los propios de esta pantalla (proyectores unidos).
-  drawSoftEdge(octx, sc.edge ? { ...oc.softEdge, left: Math.max(oc.softEdge?.left || 0, sc.edge.left || 0), right: Math.max(oc.softEdge?.right || 0, sc.edge.right || 0) } : oc.softEdge, 0, 0, W, H);
+  if (g) gl.disable(gl.SCISSOR_TEST);
+  // Guías, patrones y bordes suaves: en cada casilla (en unidades de la composición).
+  const cols = g?.cols || 1, rows = g?.rows || 1;
+  octx.setTransform(1, 0, 0, 1, 0, 0);
+  octx.clearRect(0, 0, ov.width, ov.height);
+  for (const t of g ? mosaicTiles(g, W * cols, H * rows) : [{ screen: SCREEN, x: 0, y: 0 }]) {
+    const c = scOf(t.screen);
+    octx.setTransform(ovk, 0, 0, ovk, t.x * ovk, t.y * ovk);
+    if (st.pattern) drawPattern(octx, st.pattern, W, H);
+    if (g && st.pattern) drawTileLabel(octx, t.screen, W, H);
+    if (st.guides) drawGuides(octx, project, { sx: 1, sy: 1, tx: 0, ty: 0 }, { selectedId: st.sel, pointIdx: st.point, scale: W / 1280 });
+    // Bordes suaves: los generales de la salida y los propios de esta pantalla (proyectores unidos).
+    drawSoftEdge(octx, c.edge ? { ...oc.softEdge, left: Math.max(oc.softEdge?.left || 0, c.edge.left || 0), right: Math.max(oc.softEdge?.right || 0, c.edge.right || 0) } : oc.softEdge, 0, 0, W, H);
+  }
   if (pool) {
     const looks = sceneLayers(project, null, now).flatMap(l => Object.values(l.scene.looks));
     pool.applyLookAudio(looks, st.muted);
@@ -194,4 +219,13 @@ function tick() {
   lastTick = now;
 }
 let lastTick = 0;
+/** «P2» grande en el centro de la casilla (con un patrón puesto): para saber qué monitor es cuál. */
+function drawTileLabel(c, n, W, H) {
+  const sz = Math.round(Math.min(W, H) * 0.28);
+  c.save();
+  c.font = `900 ${sz}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.lineWidth = sz / 10; c.strokeStyle = "#000"; c.fillStyle = "#ffd400";
+  c.strokeText("P" + n, W / 2, H / 2); c.fillText("P" + n, W / 2, H / 2);
+  c.restore();
+}
 tick();

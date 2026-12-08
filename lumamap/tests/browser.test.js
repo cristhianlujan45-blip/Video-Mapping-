@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout)/);
+setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -2744,6 +2744,60 @@ await test("Spout (app de Windows, con un puente falso): la proyección y el Est
     assert.equal(await page.evaluate(() => window.__spoutFrames.length), n, "cerrado el Estudio, no manda más");
   } finally {
     await page.evaluate(() => { window.__lumamap.actions.spout(false); if (window.__origDesktop) window.LumaDesktop = window.__origDesktop; else delete window.LumaDesktop; });
+  }
+});
+await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un video wall controller, no un splitter)", async () => {
+  // Desde Proyectar: la sección explica el splitter y elige el reparto.
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.openTab("output"); });
+  const fold = page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" });
+  await fold.locator("summary").click();
+  assert.match(await fold.textContent(), /splitter/i);
+  await fold.locator("button", { hasText: "2 lado a lado" }).click();
+  assert.equal(await page.evaluate(() => window.__lumamap.S.project.settings.output.mosaic), "2x1");
+  assert.match(await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).textContent(), /P1…P2/);
+  // Una sola superficie blanca a la vista.
+  const sid = await page.evaluate(() => { const a = window.__lumamap, P = a.S.project, s = P.surfaces[0];
+    window.__mosHidden = P.surfaces.filter(x => x.id !== s.id && !x.hidden).map(x => x.id);
+    for (const x of P.surfaces) if (window.__mosHidden.includes(x.id)) x.hidden = true;
+    a.select(s.id); a.actions.setSource({ type: "color", color: "#ffffff" }); a.actions.setScreen(s.id, 0); a.changed(); return s.id; });
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.evaluate(() => window.__lumamap.actions.openWindow(1))]);
+  popup.on("pageerror", e => errors.push("mosaico: " + e.message));
+  // Píxeles claros en la mitad izquierda (P1) y derecha (P2) de lo que se ve de verdad.
+  const halves = async () => {
+    await popup.waitForTimeout(400);
+    const png = (await popup.screenshot()).toString("base64");
+    return page.evaluate(async (b64) => {
+      const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
+      const c = Object.assign(document.createElement("canvas"), { width: img.width >> 1, height: img.height >> 1 }), g = c.getContext("2d");
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const d = g.getImageData(0, 0, c.width, c.height).data; let L = 0, R = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 200 && d[i + 2] > 200) { if ((i / 4) % c.width < c.width / 2) L++; else R++; }
+      return { L, R };
+    }, png);
+  };
+  try {
+    await popup.waitForFunction(() => /Mosaico 2×1/.test(document.querySelector("#hud small").textContent), null, { timeout: 20000 });
+    const ratio = await popup.evaluate(() => { const c = window.__lumaOut.renderer.canvas; return c.width / c.height; });
+    const P = await page.evaluate(() => [window.__lumamap.S.project.width, window.__lumamap.S.project.height]);
+    assert.ok(Math.abs(ratio - 2 * P[0] / P[1]) < 0.02, "lienzo doble de ancho: " + ratio);
+    const both = await halves();
+    assert.ok(both.L > 50 && both.R > 50, "«Todas»: sale en P1 y en P2 " + JSON.stringify(both));
+    await page.evaluate((id) => window.__lumamap.actions.setScreen(id, 2), sid);
+    const p2 = await halves();
+    assert.ok(p2.L < 5 && p2.R > 50, "solo en P2 (derecha) " + JSON.stringify(p2));
+    await page.evaluate(() => window.__lumamap.actions.setScreenCfg(2, { on: false }));
+    const off = await halves();
+    assert.ok(off.R < 5, "P2 apagada " + JSON.stringify(off));
+    // «Identificar pantallas»: el patrón y la etiqueta P1/P2 salen en cada casilla.
+    await page.evaluate(() => window.__lumamap.actions.setPattern("grid"));
+    const pat = await halves();
+    assert.ok(pat.L > 50 && pat.R > 50, "patrón en las dos casillas " + JSON.stringify(pat));
+    await page.evaluate(() => window.__lumamap.actions.setPattern("grid"));
+  } finally {
+    await popup.close().catch(() => {}); await page.bringToFront();
+    await page.evaluate((id) => { const a = window.__lumamap, P = a.S.project; a.actions.setScreenCfg(2, { on: true }); a.actions.setScreen(id, 0);
+      for (const x of P.surfaces) if ((window.__mosHidden || []).includes(x.id)) x.hidden = false;
+      a.edit(() => { P.settings.output.mosaic = ""; }); a.openTab(null); }, sid);
   }
 });
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));

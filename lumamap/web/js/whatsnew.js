@@ -45,6 +45,7 @@ export function newsItems(app) {
     ]],
     ["🎛 Estudio de shaders", [
       ["Estudio de shaders", "25 visuales al ritmo listos, tu propio GLSL con la línea del error marcada, pegar de Shadertoy (o un .fs), la IA que los escribe y los arregla, un rack de efectos (estela, resplandor, RGB, caleidoscopio…) y contador de fps. Cada pista de audio mueve lo que tú elijas.", () => app.openStudio?.()],
+      ["Varias pantallas con un solo HDMI", "Un splitter copia la misma imagen; con el mosaico, P1…P4 salen en casillas por un solo cable y un controlador de videowall las reparte. También desde el HDMI del móvil. Proyectar → 🧩 mosaico.", () => goToSection(app, "output", "un solo HDMI")],
       ["Salida Spout (Windows)", "La proyección, el Estudio o cualquier nodo, limpios y sin comprimir, a OBS, TouchDesigner, Resolume o MadMapper por la tarjeta gráfica. Proyectar → 🟢 Spout.", () => goToSection(app, "output", "Spout")],
     ]],
     ["🔗 Como TouchDesigner", [
