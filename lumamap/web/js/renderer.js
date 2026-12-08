@@ -1446,11 +1446,17 @@ export class Renderer {
     if (source && t.frame !== frameKey) {
       gl.bindTexture(gl.TEXTURE_2D, t.tex);
       try {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-        t.w = source.videoWidth || source.naturalWidth || source.width || 1;
-        t.h = source.videoHeight || source.naturalHeight || source.height || 1;
-        t.ok = true;
-      } catch { /* fotograma todavía no disponible */ }
+        if (typeof source.uploadTo === "function") {
+          // Video HAP: el fotograma va comprimido a la GPU y se convierte aquí (happlay.js).
+          if (source.uploadTo(gl, t.tex)) { t.w = source.videoWidth; t.h = source.videoHeight; t.ok = true; }
+          gl.bindTexture(gl.TEXTURE_2D, t.tex);
+        } else {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+          t.w = source.videoWidth || source.naturalWidth || source.width || 1;
+          t.h = source.videoHeight || source.naturalHeight || source.height || 1;
+          t.ok = true;
+        }
+      } catch (e) { if (source.uploadTo) source.error = e; /* fotograma todavía no disponible */ }
       t.frame = frameKey;
     }
     return t.ok ? t : null;

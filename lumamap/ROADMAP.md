@@ -14,7 +14,8 @@ lo de la segunda lista: no se simula nada.
   timecode LTC/MTC, modo actuación, temporizadores.
 - **Salidas**: varias pantallas P1–P4, bordes suaves (edge blending), **mosaico** (P1–P4 por un solo
   HDMI hacia un controlador de videowall), salida por red MJPEG, Spout (Windows), grabar y exportar a
-  video (MP4 H.264/H.265, WebM, HAP).
+  video (MP4 H.264/H.265, WebM, HAP). **Reproducir videos HAP .mov** sin convertir
+  (Hap, Hap Alpha, Hap Q, Hap Q Alpha, Alpha-Only; descompresión en la tarjeta gráfica).
 - **Control**: mando remoto con PIN, OSC, MIDI (con aprendizaje), mandos de consola, teclado,
   DMX/Art-Net/sACN/RDM, interfaces USB-DMX, agentes de IA por MCP.
 - **Interactivo**: cuerpo y manos con IA (MediaPipe, sin internet), sensores de movimiento, el móvil
@@ -37,7 +38,8 @@ lo de la segunda lista: no se simula nada.
    31 de agosto de 2026 (hoy `targetSdk` = 35). Revisar pantalla de borde a borde y gesto atrás.
 3. **Máscaras con curvas Bézier**, varias máscaras por superficie y pincel de máscara.
 4. **Sincronizar varios equipos** (un PC por proyector) con el mismo reloj y las mismas escenas.
-5. **NDI** de entrada y salida (el formato que más piden después de Spout) y **reproducir videos HAP** (hoy solo se exportan).
+5. **NDI** de entrada y salida (el formato que más piden después de Spout; necesita aceptar la
+   licencia del SDK de NDI). Audio de los .mov HAP (hoy va como pista aparte).
 6. **Dividir los módulos más grandes** (`editor.js`, `panels-network.js`) y separar `browser.test.js`
    en archivos por área; quitar las dos pruebas intermitentes (audio multipista e imagen en redes de
    nodos) haciéndolas deterministas.

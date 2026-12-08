@@ -12,6 +12,7 @@ import { getShader, onPluginsChange } from "./plugins.js";
 import { FFGLCache } from "./ffgl.js";
 import { DEFAULT_FX } from "./model.js";
 import { guardCap } from "./gpuguard.js";
+import { drawable } from "./happlay.js";
 // El motor de las redes de nodos (three.js) se carga solo cuando una superficie usa una red.
 let TD = null, tdLoading = null;
 function tdModule() {
@@ -63,8 +64,9 @@ export class Compositor {
         // «Quitar el fondo» de un video de una persona (holograma tipo Tupac): la IA de cuerpo
         // recorta a la persona fotograma a fotograma y el resto queda en negro puro.
         if (src.cutout && rt.kind === "video") {
-          const el = rt.source(o.time);
-          if (!el || el.readyState < 2) return null;
+          rt.frameKey(o.time);
+          const el = drawable(rt.source(o.time));       // (un HAP, en un lienzo para la IA de cuerpo)
+          if (!el || (el.readyState !== undefined && el.readyState < 2)) return null;
           const key = scene.id + ":" + s.id + k;
           const fx = this.bodies.get(key, el, { bodyMode: "persona", bodySens: src.cutoutSens ?? 0.5, bodyGlow: src.cutoutGlow || 0, media: true }, "media:" + rt.id);
           return { id: "b:" + key, el: fx.out, key: fx.version };
@@ -115,7 +117,7 @@ export class Compositor {
         for (const inp of sh.isf.inputs) {
           if (inp.type !== "image") continue;
           const b = (src.shaderParams || {})[inp.name];
-          if (b?.kind === "media") { const rt = this.pool.get(b.id); if (rt) images[inp.name] = rt.source(o.time); else this.pool.ensure(b.id); continue; }
+          if (b?.kind === "media") { const rt = this.pool.get(b.id); if (rt) { rt.frameKey(o.time); images[inp.name] = drawable(rt.source(o.time)); } else this.pool.ensure(b.id); continue; }
           const ck = b?.camId || globalThis.__lumaDefaultCam?.() || "default";
           const cam = cameraIfReady(ck);
           if (cam) images[inp.name] = cam.el;
@@ -142,7 +144,7 @@ export class Compositor {
         // 960×540 a 30 fps. Los efectos procesan la imagen elegida (un video de la biblioteca o la cámara).
         let input = null;
         const b = src.ffglInput;
-        if (b?.kind === "media") { const rt = this.pool?.get(b.id); if (rt) input = rt.source(o.time); else this.pool?.ensure(b.id); }
+        if (b?.kind === "media") { const rt = this.pool?.get(b.id); if (rt) { rt.frameKey(o.time); input = drawable(rt.source(o.time)); } else this.pool?.ensure(b.id); }
         else if (b?.kind === "camera") {
           const ck = b.camId || "default";
           const cam = cameraIfReady(ck);

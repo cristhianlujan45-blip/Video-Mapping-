@@ -1,6 +1,7 @@
 package com.lumamap.app
 
 import android.content.Context
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -55,6 +56,10 @@ class VideoOptimizer(private val context: Context) {
         } finally { ex.release() }
     }.getOrNull()
 
+    private fun canDecode(mime: String): Boolean = runCatching {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { c -> !c.isEncoder && c.supportedTypes.any { it.equals(mime, ignoreCase = true) } }
+    }.getOrDefault(true)
+
     fun decide(info: Info, targetW: Int, targetH: Int): Plan {
         val good = info.mime == MimeTypes.VIDEO_H264 || info.mime == MimeTypes.VIDEO_VP8 || info.mime == MimeTypes.VIDEO_VP9
         val big = info.width > targetW * 1.05 && info.height > targetH * 1.05
@@ -77,7 +82,9 @@ class VideoOptimizer(private val context: Context) {
     fun optimize(uri: Uri, targetW: Int, targetH: Int, onProgress: (Float) -> Unit, onDone: (Uri, String?) -> Unit) {
         val info = probe(uri)
         val plan = info?.let { decide(it, targetW, targetH) }
-        if (info == null || plan == null || !plan.convert) { onDone(uri, null); return }
+        // Sin decodificador en el móvil (HAP de Resolume, ProRes…) no se puede convertir: va el
+        // original y el editor decide (HAP lo reproduce él mismo en la GPU).
+        if (info == null || plan == null || !plan.convert || !canDecode(info.mime)) { onDone(uri, null); return }
         val dir = File(context.cacheDir, "optimized").apply { mkdirs() }
         // Limpieza: los optimizados anteriores ya están guardados en la biblioteca de la app.
         dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3_600_000 }?.forEach { it.delete() }

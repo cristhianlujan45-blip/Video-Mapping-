@@ -17,6 +17,7 @@ import { ShaderCache, spectrumFromLevels } from "../isf.js";
 import { getShader } from "../plugins.js";
 import { Particles } from "./particles.js";
 import { startSpout, spoutBridge } from "../spout.js";
+import { drawable } from "../happlay.js";
 import { GpuParticles, gpuParticlesSupported, gpuSizeFor } from "./gpuparticles.js";
 import { pyFor } from "./pyapi.js";
 import { builtin as pyBuiltin, PyError, Tuple as PyTuple } from "./py.js";
@@ -419,11 +420,12 @@ export class NetEngine {
     if (!p.media || !pool) return null;
     const rt = pool.get(p.media);
     if (!rt) { pool.ensure(p.media); return null; }
-    const el = rt.source(this.time * (p.speed ?? 1));
+    const key = rt.frameKey(this.time * (p.speed ?? 1));
+    const el = drawable(rt.source(this.time * (p.speed ?? 1)));   // (un HAP: su fotograma en un lienzo)
     if (!el) return null;
     const sw = el.videoWidth || el.naturalWidth || el.width || 0, sh = el.videoHeight || el.naturalHeight || el.height || 0;
     if (!sw || !sh) return null;
-    const tex = this.elTexture(node.id + ":el", el, rt.frameKey(this.time * (p.speed ?? 1)));
+    const tex = this.elTexture(node.id + ":el", el, key);
     return this.fitInto(node.id, tex, sw, sh, w, h, [0, 1, 2][p.fit | 0] === 1 ? 1 : (p.fit | 0) === 2 ? 2 : 0);
   }
   cameraTop(node, p, w, h) {

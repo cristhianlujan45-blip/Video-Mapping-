@@ -10,6 +10,7 @@ import { History } from "./history.js";
 import { Renderer, webgl2Supported } from "./renderer.js";
 import { Compositor, sceneLayers, deckB } from "./compose.js";
 import { MediaPool, createRuntime, kindOf, getCamera, stopCamera, cameraIfReady, watchCameras, cameraName } from "./sources.js";
+import { drawable, hapInfo } from "./happlay.js";
 import { motionSensor } from "./body.js";
 import { AudioEngine } from "./audio.js";
 import { Link, nativeBridge } from "./link.js";
@@ -994,7 +995,8 @@ async function makeThumb(rt) {
         try { v.currentTime = t; } catch { res(); }
       });
     }
-    const src = rt.source(0);
+    rt.frameKey?.(0);
+    const src = drawable(rt.source(0));
     const w = rt.width || 192, hh = rt.height || 120, k = Math.max(192 / w, 120 / hh);
     ctx.drawImage(src, (192 - w * k) / 2, (120 - hh * k) / 2, w * k, hh * k);
     if (rt.kind === "video") rt.el.currentTime = 0;
@@ -1039,11 +1041,12 @@ async function importOne(file, id = null) {
   const rec = { id: id || M.uid("med"), name: file.name, kind, mime: file.type, blob: file, size: file.size };
   const rt = await createRuntime(rec);
   rec.kind = rt.kind === "anim" ? "image" : rt.kind;
+  if (rt.hap) rec.codec = "hap";
   rec.width = rt.width; rec.height = rt.height; rec.duration = rt.duration || 0;
   rec.thumb = await makeThumb(rt);
   await Store.putMedia(rec);
   pool.add(rt);
-  const meta = { id: rec.id, name: rec.name, kind: rt.kind, mime: rec.mime, width: rec.width, height: rec.height, duration: rec.duration, size: rec.size, thumb: rec.thumb };
+  const meta = { id: rec.id, name: rec.name, kind: rt.kind, mime: rec.mime, width: rec.width, height: rec.height, duration: rec.duration, size: rec.size, thumb: rec.thumb, ...(rt.hap ? { codec: rt.hap } : {}) };
   const cur = id && S.project.media.find(m => m.id === id);
   if (cur) Object.assign(cur, meta); else S.project.media.push(meta);
   link.send({ t: "media", id: rec.id });
@@ -1053,6 +1056,14 @@ async function importOne(file, id = null) {
 async function importMediaFiles(files) {
   const added = [];
   for (let file of files) {
+    // HAP (.mov de Resolume, MadMapper…): se queda HAP. Convertirlo a H.264 le quitaría lo bueno
+    // (la GPU lo descomprime sola); lo reproduce happlay.js.
+    const hap = /\.mov$/i.test(file.name) ? await hapInfo(file) : null;
+    if (hap) {
+      toast(`Importando ${file.name} (${hap.name}, ${hap.width}×${hap.height}, sin convertir)…`);
+      try { added.push(await importOne(file)); } catch (e) { toast(e.message || String(e), "err"); }
+      continue;
+    }
     // Escritorio: lo pesado o en otro formato entra ya y se convierte en segundo plano (convqueue.js).
     const heavy = kindOf(file.type, file.name) === "video" || IMAGE_CONVERT.test(file.name);
     if (heavy && canConvert() && app.autoOptimize()) {
@@ -3912,6 +3923,7 @@ async function init() {
   setInterval(() => A.checkUpdates(true), 4 * 3600 * 1000);
   if ("serviceWorker" in navigator && !native && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
   window.__lumamap = app; // depuración y pruebas
+  app.pool = pool;
   // IA opcional: se mira en segundo plano si hay IA local (nunca bloquea ni se repite sola).
   // IA local: se busca (y en Windows se abre Ollama si está cerrado) al poco de arrancar.
   // Si Ollama está pero falta la IA, en Windows se descarga SOLA en segundo plano (una

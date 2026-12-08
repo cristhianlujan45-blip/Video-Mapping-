@@ -3,6 +3,7 @@
 // animados (ImageDecoder), cámara en vivo y textos. Lo usan el editor y la
 // salida; cada ventana carga sus propios elementos desde IndexedDB.
 import { getMedia } from "./store.js";
+import { HapVideo, hapInfo } from "./happlay.js";
 import { stepTransport, isPlain } from "./transport.js";
 import { isPhoneKey, phoneStream, waitPhone, listPhones, onPhoneChange } from "./phonecam.js";
 
@@ -49,6 +50,17 @@ export async function createRuntime(rec) {
   const url = URL.createObjectURL(rec.blob);
   const kind = rec.kind || kindOf(rec.mime || rec.blob.type, rec.name);
   const rt = { id: rec.id, name: rec.name, kind, url, el: null, width: rec.width || 0, height: rec.height || 0 };
+  // HAP (.mov de Resolume, MadMapper…): no lo abre <video>; lo reproduce happlay.js en la GPU.
+  if (kind === "video" && (rec.codec === "hap" || /\.mov$/i.test(rec.name || "") || /quicktime/i.test(rec.mime || ""))) {
+    const v = rec.codec === "hap" || await hapInfo(rec.blob) ? await HapVideo.open(rec.blob) : null;
+    if (v) {
+      rt.el = v; rt.hap = v.info.name;
+      rt.width = v.videoWidth; rt.height = v.videoHeight; rt.duration = v.duration;
+      rt.source = () => v;
+      rt.frameKey = () => v.frameKey();
+      return rt;
+    }
+  }
   if (kind === "video") {
     const v = document.createElement("video");
     v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto";

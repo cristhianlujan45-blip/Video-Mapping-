@@ -34,6 +34,7 @@ Comparado función por función con Resolume Arena 7. Lo que faltaba se ha añad
 | Efectos y fuentes (generadores) | 167 efectos (con 28 de **📼 analógico y película**) + 18 estilos + 92 animaciones + 105 shaders ISF (Caricaturas y Anime, Loops 3D techno, Pro 50, plugins virales, cámara reactiva, nube de puntos…) | ✅ |
 | Shaders ISF (los que acepta Wire) | ISF completo: controles, cámara/video, sonido (FFT y onda), varias pasadas con memoria | ✅ |
 | Plugins FFGL (.dll de Resolume/Juicebar) | **En la app de Windows**: fuentes y efectos FFGL 2.x y 1.5/1.6 de 64 bits (☰ → Plugins → «Plugins FFGL de Resolume») | ✅ nuevo (Windows) |
+| Códec HAP (DXV) | **Reproduce videos HAP .mov** (Hap, Hap Alpha, Hap Q, Hap Q Alpha, Alpha-Only) sin convertir: la tarjeta gráfica descomprime cada fotograma, con transparencia; y los **exporta** (HAP .mov al exportar el show). Hap R solo en tarjetas con BC7. DXV de Resolume: no (es cerrado) | ✅ nuevo |
 | Crossfader A/B, transiciones | Mezclador A/B por superficie (fader y GO) + 8 transiciones de escena | ✅ |
 | Grabar la salida, BPM, tap tempo, MIDI clock, timecode | Igual, y además **🎬 Exportar el show a video**: todo el show en un MP4 de hasta 4K dibujado fotograma a fotograma (sin saltos aunque el equipo no pueda moverlo en directo), con la canción | ✅ (más que Resolume) |
 | Audio-reactivo | Bandas, golpe, FFT para shaders, VJ automático que reconoce las partes del tema | ✅ (más que Resolume) |
@@ -264,6 +265,13 @@ GPU muestra «no disponible» si Windows no lo expone.
   video es pesado (ProRes, HEVC, 4K en una salida 1080p, bitrate altísimo…) se
   convierte solo a H.264 ligero usando la tarjeta gráfica; si ya es adecuado se
   importa al instante.
+- **Videos HAP .mov** (los de Resolume, MadMapper, TouchDesigner…): Hap, Hap Alpha,
+  Hap Q, Hap Q Alpha y Alpha-Only se importan **sin convertir** y se reproducen
+  descomprimiendo en la tarjeta gráfica (DXT/RGTC), con su transparencia; saltar y
+  cambiar de velocidad es instantáneo porque cada fotograma es independiente. El
+  .mov no se carga entero en memoria: se lee fotograma a fotograma. Hap R (BC7)
+  necesita una tarjeta que lo admita (se avisa). El audio de un .mov HAP no se
+  reproduce: ponlo como pista de audio aparte.
 
 **Dibujar en la pared**
 - Pinceles **neón** con resplandor, pincel normal, línea, rectángulo, círculo y

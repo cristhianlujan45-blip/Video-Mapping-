@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico)/);
+setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -1151,7 +1151,8 @@ await test("Python y la IA que escribe código: Dibujo con Python da imagen, con
   await ws.locator(".tdparams").getByRole("button", { name: "🤖 Escribir con IA" }).click();
   await dlg.locator("textarea").fill("un túnel de colores");
   await dlg.getByRole("button", { name: "✍ Escribir y probar" }).click();
-  await dlg.getByText(/plantilla «Túnel»/).waitFor({ timeout: 15000 });
+  // (probar la plantilla compila un sombreador: en la CI con SwiftShader puede tardar como el paso de arriba)
+  await dlg.getByText(/plantilla «Túnel»/).waitFor({ timeout: 45000 }).catch(async (e) => { console.log("DLG:", (await dlg.innerText().catch(() => "?")).slice(0, 1500)); throw e; });
   const g = await page.evaluate((ids) => { const a = window.__lumamap, n = a.S.project.networks.find(x => x.id === ids.net), gl = n.nodes.find(x => x.id === ids.gl); return { code: gl.p.code, err: a.td.info(n, gl).error }; }, ids);
   assert.match(g.code, /atan\(p\.y, p\.x\)/); assert.equal(g.err, "");
   await page.evaluate(async () => { document.getElementById("modal")._close?.(); const a = window.__lumamap; const { aiOf } = await import("./js/panels-assistant.js"); aiOf(a).setSettings({ endpoint: "http://localhost:11434", model: "" }); const m = await import("./js/panels-network.js"); m.closeNetworkEditor(); });
@@ -2801,6 +2802,61 @@ await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un v
       for (const x of P.surfaces) if ((window.__mosHidden || []).includes(x.id)) x.hidden = false;
       a.edit(() => { P.settings.output.mosaic = ""; }); a.openTab(null); }, sid);
   }
+});
+await test("Videos HAP: un .mov Hap Q se importa sin convertir, se ve igual que en ffmpeg (tarjeta y procesador) y se reproduce y salta", async () => {
+  const fx = (n) => fs.readFileSync(new URL("./fixtures/hap/" + n, import.meta.url));
+  const file = path.join(os.tmpdir(), "lumamap-hap-q.mov");
+  fs.writeFileSync(file, fx("q-snappy4.mov"));
+  const n0 = await page.evaluate(() => window.__lumamap.S.project.media.length);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.evaluate(() => { window.__lumamap.actions.importMedia("selected"); })]);
+  await chooser.setFiles(file);
+  await page.waitForFunction((n) => window.__lumamap.S.project.media.length > n && window.__lumamap.S.project.media.at(-1).thumb, n0, { timeout: 20000 });
+  const m = await page.evaluate(() => { const a = window.__lumamap, m = a.S.project.media.at(-1), rt = a.pool.items.get(m.id);
+    return { name: m.name, kind: m.kind, codec: m.codec, w: m.width, h: m.height, dur: m.duration, hap: rt?.hap, src: a.lookSel().source.mediaId === m.id, thumb: m.thumb }; });
+  assert.deepEqual([m.name, m.kind, m.codec, m.hap, m.w, m.h], ["lumamap-hap-q.mov", "video", "Hap Q", "Hap Q", 64, 32], "sin convertir: " + JSON.stringify({ ...m, thumb: 0 }));
+  assert.ok(Math.abs(m.dur - 0.4) < 1e-6 && m.src, "duración y superficie");
+  // La miniatura no es negra.
+  assert.ok(await page.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); const c = Object.assign(document.createElement("canvas"), { width: i.width, height: i.height }), g = c.getContext("2d"); g.drawImage(i, 0, 0);
+    return g.getImageData(0, 0, c.width, c.height).data.some((v, k) => k % 4 !== 3 && v > 60); }, m.thumb), "miniatura con imagen");
+  // El fotograma 1, dibujado en la tarjeta gráfica (DXT5 comprimido + sombreador YCoCg) y en el
+  // procesador, comparado con el que decodifica ffmpeg.
+  const res = await page.evaluate(async ([mov, want]) => {
+    const H = await import("./js/happlay.js");
+    const b = Uint8Array.from(atob(mov), c => c.charCodeAt(0)), exp = Uint8Array.from(atob(want), c => c.charCodeAt(0));
+    const info = await H.hapInfo(new Blob([b])), f = info.frames[1], fr = H.decodeHapFrame(b.subarray(f.off, f.off + f.size));
+    const gl = document.createElement("canvas").getContext("webgl2"), w = info.width, h = info.height;
+    const out = {};
+    for (const forceCpu of [false, true]) {
+      const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      const prog = gl.getParameter(gl.CURRENT_PROGRAM);
+      H.drawHapFrame(gl, tex, fr, w, h, { forceCpu });
+      const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      let e = 0, n = 0; for (let i = 0; i < px.length; i += 4) for (let c = 0; c < 3; c++) { const d = px[i + c] - exp[i + c]; e += d * d; n++; }
+      out[forceCpu ? "cpu" : "gpu"] = { psnr: e ? 10 * Math.log10(65025 / (e / n)) : 99, err: gl.getError(), keep: gl.getParameter(gl.TEXTURE_BINDING_2D) === tex && gl.getParameter(gl.CURRENT_PROGRAM) === prog };
+    }
+    out.formats = H.gpuFormats(gl);
+    // El reproductor: arranca, avanza, se pausa y salta (con «seeked»).
+    const v = await H.HapVideo.open(new Blob([b]));
+    v.play(); await new Promise(r => setTimeout(r, 250)); v.frameKey(); await new Promise(r => setTimeout(r, 50));
+    out.moved = v.currentTime > 0.1 && v.frameKey() > 0;
+    v.pause(); const tp = v.currentTime; await new Promise(r => setTimeout(r, 120)); out.paused = v.currentTime === tp;
+    out.seek = await new Promise(r => { v.addEventListener("seeked", () => r([v.seeking, v.frameKey()]), { once: true }); v.currentTime = 0.35; });
+    out.canvas = v.canvas().getContext("2d").getImageData(0, 0, w, h).data.some((x, k) => k % 4 !== 3 && x > 60);
+    return out;
+  }, [fx("q-snappy4.mov").toString("base64"), fx("q-snappy4.f1.rgba").toString("base64")]);
+  console.log(`    (tarjeta: ${Object.entries(res.formats).filter(e => e[1]).map(e => e[0]).join(", ") || "sin texturas comprimidas"} · PSNR tarjeta ${res.gpu.psnr.toFixed(1)} dB, procesador ${res.cpu.psnr.toFixed(1)} dB)`);
+  assert.ok(res.cpu.psnr > 45 && res.cpu.err === 0 && res.cpu.keep, "procesador " + JSON.stringify(res.cpu));
+  if (res.formats.dxt5) assert.ok(res.gpu.psnr > 40 && res.gpu.err === 0 && res.gpu.keep, "tarjeta " + JSON.stringify(res));
+  assert.ok(res.moved && res.paused, "reproduce y pausa " + JSON.stringify(res));
+  assert.deepEqual(res.seek, [false, 3]);
+  assert.ok(res.canvas, "lienzo 2D (nodos, miniaturas)");
+  // En el editor se pinta: el renderer sube los fotogramas sin errores de WebGL.
+  const up = await page.evaluate(async () => { const a = window.__lumamap, v = a.pool.items.get(a.S.project.media.at(-1).id).el; let n = 0, ok = 0;
+    const orig = v.uploadTo.bind(v); v.uploadTo = (gl, t) => { n++; const r = orig(gl, t); if (r && !gl.getError()) ok++; return r; };
+    v.currentTime = 0.15; await new Promise(r => setTimeout(r, 600)); v.uploadTo = orig;
+    return { n, ok, e: v.error?.message || null }; });
+  assert.ok(up.n > 0 && up.ok > 0 && !up.e, "el editor sube el fotograma " + JSON.stringify(up));
 });
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));
 

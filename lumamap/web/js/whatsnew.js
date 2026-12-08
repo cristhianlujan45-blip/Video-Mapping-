@@ -33,6 +33,7 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["Reproducir videos HAP", "Los .mov HAP de Resolume, MadMapper o TouchDesigner (Hap, Hap Alpha, Hap Q, Hap Q Alpha) se importan sin convertir y se reproducen con la tarjeta gráfica, con transparencia y saltos instantáneos.", () => app.actions?.importMedia?.("selected")],
       ["✨ Escribe y se construye", "En los nodos, describe lo que quieres («colores que bailan con la música en caleidoscopio») y la red se arma sola, nodo a nodo. Con IA, cualquier cosa; sin IA, frases sencillas. Ctrl+Espacio.", () => app.openNetwork?.().then(() => import("./panels-network.js")).then(m => m.openBuildPanel?.())],
       ["🤖 Agentes de IA por MCP", "Claude Code, Cursor o Claude Desktop manejan LumaMap: construyen redes, ponen efectos, proyectan y miran el resultado.", () => import("./agent-connect.js").then(m => m.openAgentConnect(app))],
       ["Analógico y película", "Cine con 7 caracteres de película, grano, halación, polvo y quemaduras; VHS y «circuito doblado»; pantallas de tubo, arcade, LCD y LED, y la pantalla fotografiada; datamosh, slit-scan, ecos y congelados. 28 efectos listos en la biblioteca.", () => goToSection(app, "fx", "Analógico y película")],
