@@ -43,6 +43,10 @@ export function newsItems(app) {
     ["🎓 Aprender", [
       ["Tutorial interactivo con Luma", "Una guía con IA te enseña toda la herramienta con actividades: tú lo haces y Luma lo comprueba. Ocultar, saltar, repetir o elegir capítulo cuando quieras; puedes preguntarle lo que sea.", () => app.startTutorial?.()],
     ]],
+    ["🎛 Estudio de shaders", [
+      ["Estudio de shaders", "25 visuales al ritmo listos, tu propio GLSL con la línea del error marcada, pegar de Shadertoy (o un .fs), la IA que los escribe y los arregla, un rack de efectos (estela, resplandor, RGB, caleidoscopio…) y contador de fps. Cada pista de audio mueve lo que tú elijas.", () => app.openStudio?.()],
+      ["Salida Spout (Windows)", "La proyección, el Estudio o cualquier nodo, limpios y sin comprimir, a OBS, TouchDesigner, Resolume o MadMapper por la tarjeta gráfica. Proyectar → 🟢 Spout.", () => goToSection(app, "output", "Spout")],
+    ]],
     ["🔗 Como TouchDesigner", [
       ["Editor de redes de nodos", "Programa como en TouchDesigner: más de 110 operadores (imagen TOP, señales CHOP, geometría SOP, objetos 3D, materiales, texto y tablas), cables, expresiones, feedback, tu propio GLSL, instancias 3D y mover objetos 3D con la mano delante de la cámara. Con ejemplos.", () => app.openNetwork()],
       ["Redes pro: 3D, curvas y subredes", "Visor flotante con gizmo para mover, girar y escalar objetos 3D y la cámara; fotogramas clave ◆ con editor de curvas y línea de tiempo; subredes (Ctrl+G), replicador, panel de control propio, partículas, modelos 3D de archivo, audio de un archivo, MIDI/OSC In, grabar video y ventana a un proyector.", () => app.openNetwork()],

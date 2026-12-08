@@ -190,7 +190,7 @@ function shaderControls(app, src) {
     if (i.type === "audio" || i.type === "audioFFT") return app.audioActive?.() ? null
       : h("div", {}, hint("🎤 Reacciona al sonido: activa el micrófono (o la entrada de línea) para que siga la música. Sin él, sigue el pulso del tempo."),
         btn({ label: "🎤 Activar el micrófono", kind: "block", onClick: () => app.actions.toggleMic() }));
-    if (i.type === "float") return slider({ label: i.label, min: i.min, max: i.max, step: (i.max - i.min) / 200 || 0.01, value: val(i), def: i.def, fmt: (v) => (+v).toFixed(2), onInput: (v) => app.edit(() => { P[i.name] = v; }) });
+    if (i.type === "float") return slider({ label: i.label, min: i.min, max: i.max, step: (i.max - i.min) / 200 || 0.01, value: val(i), def: i.def, fmt: (v) => (+v).toFixed(2), onInput: (v) => app.edit(() => { P[i.name] = v; }), param: app.S.sel ? `shader/${app.S.sel}/${i.name}` : undefined });
     if (i.type === "long" && i.values) return h("div", {}, h("div", { class: "lbl" }, i.label), segmented({ options: i.values.map((v, k) => [v, i.labels?.[k] ?? String(v)]), value: val(i), small: true, onChange: (v) => app.edit(() => { P[i.name] = v; }) }));
     if (i.type === "long") return stepper({ label: i.label, value: val(i), min: i.min, max: i.max, onChange: (v) => app.edit(() => { P[i.name] = v; }) });
     if (i.type === "bool" || i.type === "event") return toggle({ label: i.label, value: !!val(i), onChange: (v) => app.edit(() => { P[i.name] = v; }) });
@@ -201,6 +201,7 @@ function shaderControls(app, src) {
     return null;
   });
   return section(`🧩 ${sh.name}`, sh.isf.description ? hint(sh.isf.description + (sh.isf.credit ? ` · ${sh.isf.credit}` : "")) : null,
+    sh.plugin?.startsWith("studio-") ? btn({ label: "✏️ Editar en el Estudio de shaders", kind: "block", onClick: () => app.openStudio?.({ shaderId: sh.id }) }) : null,
     slider({ label: "Velocidad", min: 0, max: 4, step: 0.05, value: src.speed ?? 1, def: 1, fmt: (v) => v.toFixed(2) + "×", onInput: (v) => app.edit(() => { src.speed = v; }) }),
     ...ctl);
 }
@@ -512,6 +513,8 @@ const content = {
         A.setSource({ type: id });
       } }));
     wrap.append(visualsSection(app));
+    wrap.append(section("🎛 Estudio de shaders", hint("Visuales al ritmo de cada pista, tu propio código (o de Shadertoy), la IA que los escribe y un rack de efectos. «▶ Usar en la superficie» los pone aquí."),
+      btn({ label: "Abrir el estudio", kind: "block primary", onClick: () => app.openStudio?.() })));
     if (src.type === "projector3d") {
       wrap.append(section("Proyector 3D", hint("Esta superficie muestra lo que ve el proyector virtual: colócala a pantalla completa en la salida de ese proyector."),
         h("div", { class: "chips" }, ...projs.map(p => h("button", { class: `chip ${src.projectorId === p.id ? "on" : ""}`, onclick: () => A.setSource({ projectorId: p.id }) }, p.name)))));
@@ -903,11 +906,39 @@ function netOutSection(app) {
     h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Fotogramas por segundo")),
     segmented({ options: [[10, "10"], [15, "15"], [25, "25"], [30, "30"]], value: cfg.fps, small: true, onChange: (v) => restart({ fps: +v }) }),
     on ? h("div", {}, h("div", { class: "lbl" }, "Dirección (en este equipo o en otro de la misma red):"), urls, stat) : null,
-    hint("OBS: Fuente → «Fuente multimedia» → quita «Archivo local» → pega la dirección. vMix: Añadir entrada → Stream. TouchDesigner: «Web Render TOP» con la dirección. Un navegador también la abre. NDI, Spout y Syphon: EN DESARROLLO."));
+    hint("OBS: Fuente → «Fuente multimedia» → quita «Archivo local» → pega la dirección. vMix: Añadir entrada → Stream. TouchDesigner: «Web Render TOP» con la dirección. Un navegador también la abre. Spout: más abajo (Windows). NDI y Syphon: EN DESARROLLO."));
   d.addEventListener("toggle", () => { netOutOpen = d.open; });   // sigue abierta al cambiar el tamaño o los fps
   return d;
 }
 let netOutOpen = false;
+
+/** «🟢 Spout»: la proyección limpia, en la GPU, para OBS, TouchDesigner, Resolume… (app de Windows). */
+function spoutSection(app) {
+  const S = app.S, A = app.actions, cfg = A.spoutCfg(), on = !!S.spout;
+  const body = h("div", {}, hint("Buscando Spout…"));
+  const d = fold("🟢 Spout (OBS, TouchDesigner, Resolume)", on || spoutOpen, body);
+  d.addEventListener("toggle", () => { spoutOpen = d.open; });
+  const restart = (patch) => { if (S.spout) A.spout(true, patch).then(() => app.renderPanel()); else { try { localStorage.setItem("lumamap:spout", JSON.stringify({ ...cfg, ...patch })); } catch {} app.renderPanel(); } };
+  A.spoutStatus().then((st) => {
+    if (!body.isConnected && !d.isConnected) return;
+    if (!st.available) { body.replaceChildren(hint("Spout manda la imagen limpia (sin la interfaz) a otros programas del mismo PC, en la tarjeta gráfica. " + st.why), hint("Mientras tanto, el video MJPEG de la sección de arriba funciona en Windows y Mac.")); return; }
+    const name = h("input", { type: "text", class: "text-in", value: cfg.name, maxlength: 60, "aria-label": "Nombre del sender de Spout", onchange: (e) => restart({ name: e.target.value }) });
+    const stat = h("small", { class: "netoutstat" });
+    if (on) { const t = setInterval(() => { if (!stat.isConnected || !S.spout) return clearInterval(t); const x = S.spout, secs = (performance.now() - x.t0) / 1000; stat.textContent = `«${x.name}» · ${x.w}×${x.h} · ${(x.sent / Math.max(1, secs)).toFixed(0)} fps · ${x.adapter}`; }, 500); }
+    body.replaceChildren(
+      hint("Manda lo que sale por el proyector a otros programas de este PC por Spout: en la tarjeta gráfica, sin comprimir y sin la interfaz de LumaMap."),
+      toggle({ label: on ? "Enviando por Spout" : "Enviar la proyección por Spout", value: on, onChange: (v) => { A.spout(v).then(() => app.renderPanel()); } }),
+      h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Nombre (así aparece en el otro programa)")), name,
+      h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Tamaño")),
+      segmented({ options: [[720, "720p"], [1080, "1080p"], [1440, "1440p"], [2160, "4K"]], value: cfg.height, small: true, onChange: (v) => restart({ height: +v }) }),
+      h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Fotogramas por segundo")),
+      segmented({ options: [[30, "30"], [50, "50"], [60, "60"]], value: cfg.fps, small: true, onChange: (v) => restart({ fps: +v }) }),
+      on ? stat : null,
+      hint("OBS: instala el plugin «Spout2 Plugin for OBS» → Fuente → «Spout2 Capture» → elige el nombre. TouchDesigner: «Syphon Spout In TOP». Resolume: Fuentes → Spout. MadMapper, Millumin, Unity y Unreal también lo reciben. El Estudio de shaders tiene su propio botón Spout."));
+  });
+  return d;
+}
+let spoutOpen = false;
 
 /* ---------------------------------------------------------------- Escenas */
 const scenes = {
@@ -1152,7 +1183,7 @@ const output = {
         }))) : null,
       toggle({ label: "Audio también aparte (.wav)", hint: "Un .wav con el mismo nombre, para editar el sonido aparte", value: !!R.wav, onChange: (v) => app.edit(() => { R.wav = v; }) }),
       btn({ label: S.rec ? "Detener grabación" : "Grabar video de la salida", ic: "camera", kind: `block ${S.rec ? "danger" : "primary"}`, onClick: () => { A.record(); setTimeout(() => app.renderPanel(), 300); } })));
-    wrap.append(netOutSection(app));
+    wrap.append(netOutSection(app), spoutSection(app));
     return wrap;
   },
 };
@@ -1184,6 +1215,7 @@ const menu = {
         item("gif", "GIF animados", () => A.searchGifs(), "Se buscan solos mientras escribes"),
         item("cube", "Crear objeto 3D («hazme un carro»)", () => A.create3D(), "Escribe qué quieres y proyéctalo, también como holograma"),
         item("body", "Holograma (como Tupac, tul o pirámide)", () => A.hologramWizard(), "Varios proyectores, quita el fondo de la persona solo"),
+        item("wand", "🎛 Estudio de shaders", () => app.openStudio?.(), "25 visuales al ritmo, tu propio GLSL, pegar de Shadertoy, la IA que los escribe y un rack de efectos"),
         item("plugin", "Plugins", () => openPlugins(app), "Más efectos, animaciones y shaders ISF (como en Resolume)")),
         toggle({ label: "Optimizar videos al importarlos", hint: (window.LumaDesktop || window.LumaNative)
           ? "Convierte solo lo que hace falta (4K, HEVC, ProRes, bitrate alto…) a un H.264 ligero del tamaño de la salida, con la tarjeta gráfica. Lo que ya es ligero entra al instante."

@@ -62,6 +62,8 @@ export function buildCommands(app) {
   add("Añadir", "addTrace", "Trazar forma a mano", () => A.startShape("trace"), { keys: "Shift+F", ic: "freehand" });
   add("Añadir", "addPoints", "Forma por puntos", () => A.startShape("points"), { keys: "Shift+P", ic: "points" });
   add("Añadir", "draw", "Dibujar en la pared", () => app.openTab("draw"), { keys: "D", ic: "pen" });
+  add("Añadir", "studio", "Estudio de shaders (visuales al ritmo, Shadertoy, IA)", () => app.openStudio?.(), { ic: "wand" });
+  add("Ver", "spout", "Salida Spout (Windows): enviar / parar la proyección a OBS, TouchDesigner, Resolume…", () => A.spout(!S.spout), { ic: "play" });
   add("Añadir", "addText", "Añadir texto", () => { A.addShape("rect"); A.setSource({ type: "text" }); app.openTab("content"); }, { keys: "Shift+T", ic: "text" });
   add("Añadir", "addCube", "Añadir cubo 3D", () => A.addTemplate("cube"), { ic: "cube" });
   add("Añadir", "addFacade", "Añadir fachada", () => A.addTemplate("facade"), { ic: "building" });

@@ -1998,7 +1998,7 @@ function updateInfo(force = false) {
     el.classList.toggle("rec", !!rec);
     if (rec && f) { f.textContent = `● REC ${fmtSecs(rec.secs)} · ${rec.frames} fot.`; continue; }
     const no = n.type === "netout" && n.p.active ? eng.netInfo?.(n.id) : null;
-    if (no && f && !i.error) { f.textContent = `📡 ${no.ch} · ${no.fps.toFixed(0)} fps`; continue; }
+    if (no && f && !i.error) { f.textContent = `📡 ${no.ch} · ${no.fps.toFixed(0)} fps${no.spout ? " · 🟢 Spout" : ""}`; continue; }
     const pc = n.type === "particles" ? eng.particleCount?.(n) : null;
     if (f && !n.comment) f.textContent = i.error ? "⚠ " + i.error.split("\n")[0].slice(0, 40) : pc ? `${pc.n.toLocaleString("es")} partículas${pc.gpu ? " · ⚡ GPU" : ""}` : (n.fam === "TOP" && i.w ? `${i.w}×${i.h} · ${i.ms.toFixed(1)} ms` : `${defOf(n).label}${i.ms > 0.05 ? " · " + i.ms.toFixed(1) + " ms" : ""}`);
     if (i.error) el.title = i.error;

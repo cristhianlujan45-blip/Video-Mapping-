@@ -79,6 +79,13 @@ contextBridge.exposeInMainWorld("LumaDesktop", {
     render: (id, req) => ipcRenderer.invoke("ffgl:render", id, req),
     close: (id) => ipcRenderer.invoke("ffgl:close", id),
   },
+  /** Salida Spout (Windows): cada sender es un proceso spoutsend.exe; los fotogramas van en RGBA. */
+  spout: {
+    status: () => ipcRenderer.invoke("spout:status"),
+    start: (name) => ipcRenderer.invoke("spout:start", name),
+    stop: (name) => ipcRenderer.invoke("spout:stop", name),
+    frame: (name, w, h, data, flipY = true) => ipcRenderer.send("spout:frame", name, w, h, data, flipY),
+  },
   /** Asistente (Claude): la clave se guarda cifrada en el proceso principal. */
   ai: {
     status: () => ipcRenderer.invoke("ai:status"),

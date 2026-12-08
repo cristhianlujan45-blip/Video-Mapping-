@@ -39,6 +39,7 @@ import { openMediaLibrary } from "./panels-library.js";
 import { openDeck } from "./panels-deck.js";
 import { openNodes } from "./panels-nodes.js";
 import { openNetworkEditor, closeNetworkEditor, networkEditorOpen, handleNetKey } from "./panels-network.js";
+import { openStudio, closeStudio, studioOpen, registerShaderParams } from "./studio.js";
 import { registerNetParams } from "./td/params-net.js";
 import { panelState } from "./mypanel.js";
 import { loadPlugins, getShader } from "./plugins.js";
@@ -59,6 +60,7 @@ import { TimerEngine } from "./timers.js";
 import { buildProjectContext } from "./ai/context.js";
 import { Remote } from "./remote.js";
 import { startNetOut, netOutAvailable } from "./netout.js";
+import { startSpout, spoutStatus } from "./spout.js";
 import { planShow, frameAt, videoTimeAt, OfflineAnalyser, pickVideoCodec, pickAudioCodec, bitrateFor } from "./exportshow.js";
 import { Mp4Muxer, MemorySink } from "./mp4mux.js";
 import { openNews, maybeShowNews } from "./whatsnew.js";
@@ -673,6 +675,9 @@ let tdLoad = null;
 app.ensureTd = () => tdLoad ||= import("./td/engine.js").then(m => { app.td = m.netEngine({ project: () => S.project, app, pool }); return app.td; }).catch(e => { tdLoad = null; console.warn("redes", e); return null; });
 app.openNetwork = (o) => openNetworkEditor(app, o);
 app.closeNetwork = () => closeNetworkEditor();
+app.openStudio = (o) => openStudio(app, o);
+app.closeStudio = () => closeStudio();
+registerShaderParams();
 registerNetParams();
 // MIDI/OSC/teclado: lanzar columnas o casillas y el autopiloto.
 registerParams("deck", (app, id, p) => {
@@ -1963,6 +1968,25 @@ A.netOut = (on, opts = {}) => {
   }
   return !!S.netOut;
 };
+/** Salida Spout (app de Windows): la proyección limpia para OBS, TouchDesigner, Resolume… en la GPU. */
+const SPOUT_KEY = "lumamap:spout";
+A.spoutCfg = () => { try { return { name: "LumaMap", height: 1080, fps: 30, ...JSON.parse(localStorage.getItem(SPOUT_KEY) || "{}") }; } catch { return { name: "LumaMap", height: 1080, fps: 30 }; } };
+A.spoutStatus = spoutStatus;
+A.spout = async (on, opts = {}) => {
+  if (S.spout) { S.spout.stop(); S.spout = null; }
+  if (!on) return false;
+  const cfg = { ...A.spoutCfg(), ...opts };
+  cfg.name = String(cfg.name || "LumaMap").replace(/[^\p{L}\p{N} _.\-()#]/gu, "").trim().slice(0, 60) || "LumaMap";
+  try { localStorage.setItem(SPOUT_KEY, JSON.stringify({ name: cfg.name, height: cfg.height, fps: cfg.fps })); } catch {}
+  try {
+    S.spout = await startSpout((hgt) => {
+      const o = offscreenRenderer(false, hgt);
+      return { canvas: o.canvas, gl: o.r.gl, render: (now) => renderOff(o, now), dispose: () => { o.comp.dispose(); o.r.gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
+    }, cfg);
+    toast(`Spout: «${S.spout.name}» enviando (${S.spout.w}×${S.spout.h})`);
+    return true;
+  } catch (e) { toast("Spout: " + e.message, "err"); return false; }
+};
 /** Direcciones para ver la salida por red desde otro programa o equipo. */
 A.netOutUrls = async () => {
   let port = location.port || "80", ips = [], pin = "";
@@ -2996,6 +3020,8 @@ app.renderPanel = renderPanel;
    ====================================================================== */
 function bindKeys() {
   // Editor de redes abierto: sus atajos primero (Tab, Supr, Ctrl+C…), y nada llega al escenario.
+  // Con el Estudio de shaders abierto, las teclas son suyas (salvo Esc, que lo cierra).
+  addEventListener("keydown", (e) => { if (studioOpen() && e.key !== "Escape" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) e.stopImmediatePropagation(); }, true);
   addEventListener("keydown", (e) => { handleNetKey(app, e); }, true);
   addEventListener("keyup", (e) => { handleNetKey(app, e); }, true);
   // Atajos del 3D (Numpad, G/R/S…) antes que los del 2D mientras la ventana 3D está abierta.
@@ -3058,6 +3084,7 @@ function bindKeys() {
 /** Botón atrás (Android) / Escape: cierra lo más reciente. Devuelve true si lo consumió. */
 function back() {
   if (closeDialog()) return true;
+  if (studioOpen()) { closeStudio(); return true; }
   if (networkEditorOpen()) { closeNetworkEditor(); return true; }
   if (S.projecting) { A.projectHere(false); return true; }
   if (S.mode === "shape" || S.mode === "mask") { setMode("edit"); return true; }
@@ -3247,6 +3274,7 @@ function tick(now) {
   if (thumbReqs.length && !S.previewSkip) for (const r of thumbReqs.splice(0)) r.resolve(captureSurface(r.s, v));
   params.tickFeedback(now);
   if (S.netOut) S.netOut.tick(now);   // salida por red: un fotograma cuando toca
+  if (S.spout) S.spout.tick(now);     // salida Spout (Windows)
   // Protección de la tarjeta: con shaders en pantalla, tirones muy largos → menos resolución antes de que Windows la reinicie.
   gpuWatch.hidden = document.hidden;
   gpuWatch.frame(now, heavyOnScreen());

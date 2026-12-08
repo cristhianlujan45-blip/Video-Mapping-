@@ -7,7 +7,7 @@ import { TextCache, cameraIfReady, getCamera, camKey, cameraLost, offlineImage }
 import { BodyCache } from "./body.js";
 import { Model3DCache } from "./render3d.js";
 import { surfaceAspect } from "./math.js";
-import { ShaderCache, spectrumFromLevels } from "./isf.js";
+import { ShaderCache, spectrumFromLevels, liveFrom } from "./isf.js";
 import { getShader, onPluginsChange } from "./plugins.js";
 import { FFGLCache } from "./ffgl.js";
 import { DEFAULT_FX } from "./model.js";
@@ -122,7 +122,8 @@ export class Compositor {
           else if (!this.cameraWanted.has(ck)) { this.cameraWanted.add(ck); getCamera(ck).catch(e => console.warn(e)).finally(() => setTimeout(() => this.cameraWanted.delete(ck), 3000)); }
         }
         const audio = sh.isf.usesAudio ? (globalThis.__lumaAudio?.() || { fft: spectrumFromLevels(o.levels || {}, this._fft ||= new Uint8Array(256)), wave: null }) : null;
-        const e = this.shaders.draw(key, sh.id, sh.isf, src.shaderParams || {}, { width: wid, height: hgt, time: o.time * (src.speed ?? 1), images, audio });
+        const live = sh.isf.live ? liveFrom(o.levels || {}, this.project?.settings?.tracks?.list, this._live ||= { tracks: new Float32Array(8) }) : null;
+        const e = this.shaders.draw(key, sh.id, sh.isf, src.shaderParams || {}, { width: wid, height: hgt, time: o.time * (src.speed ?? 1), images, audio, live });
         return e ? { id: "sh:" + key, el: e.canvas, key: e.version } : null;
       }
       case "net": {

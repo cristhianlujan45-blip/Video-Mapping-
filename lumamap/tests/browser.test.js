@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner)/);
+setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -2682,6 +2682,69 @@ await test("si Windows reinicia la tarjeta gráfica: protege (shaders a menos re
     assert.equal(await g.locator(".gpuguard").count(), 0);
     assert.deepEqual(errs, []);
   } finally { await gctx.close(); }
+});
+await test("Estudio de shaders: 25 visuales al ritmo, controles del código, línea del error, IA sin IA, a la superficie con MIDI/LFO", async () => {
+  await page.evaluate(() => { document.getElementById("modal")?._close?.(null); const a = window.__lumamap; a.select(a.S.project.surfaces[0].id); a.openStudio(); });
+  await page.waitForFunction(async () => (await import("/js/studio.js")).studioState().fps > 0, null, { timeout: 20000 });
+  assert.equal(await page.locator(".stu-card").count(), 25);
+  assert.match(await page.locator(".stu").textContent(), /Lo mueve/, "los controles escritos en el código salen como controles");
+  // Un error en el código: se marca la línea que escribiste y el shader anterior sigue en pantalla.
+  await page.locator(".stu-card", { hasText: "Galaxia" }).click();
+  await page.locator(".stu-tabs button", { hasText: "Código" }).click();
+  const want = await page.evaluate(() => { const ta = document.querySelector(".stu .tdce-ta"); const n = ta.value.split("\n").findIndex(l => l.includes("float r = length(uv)")) + 1; ta.value = ta.value.replace("float r = length(uv)", "float r = lengthh(uv)"); ta.dispatchEvent(new Event("input")); return n; });
+  await page.locator(".stu .tdce-bar button", { hasText: "Aplicar" }).click();
+  await page.locator(".stu .tdce-gut .err").waitFor({ timeout: 10000 });
+  assert.equal(+(await page.locator(".stu .tdce-gut .err").first().textContent()), want);
+  assert.match(await page.locator(".stu-msg").textContent(), /lengthh/);
+  // Sin IA: elige el shader de la biblioteca más parecido a lo pedido y lo deja funcionando.
+  await page.locator(".stu-tabs button", { hasText: "Con IA" }).click();
+  await page.locator(".stu-ask").fill("fuego que sube con el bombo");
+  await page.locator(".stu button", { hasText: "Escribirlo" }).click();
+  await page.waitForFunction(async () => /Fuego/.test((await import("/js/studio.js")).studioState().name || ""), null, { timeout: 20000 });
+  // A la superficie: se instala como plugin y sus controles (y el rack) se pueden mover con MIDI/LFO.
+  await page.locator(".stu button", { hasText: "Usar en la superficie" }).click();
+  await page.waitForTimeout(400);
+  const r = await page.evaluate(async () => { const a = window.__lumamap, src = a.lookSel().source, P = await import("/js/params.js"); const d = P.describe(a, `shader/${a.S.sel}/fx_bloom`); return { type: src.type, id: src.shaderId, d: d && [d.min, d.max] }; });
+  assert.equal(r.type, "shader"); assert.match(r.id, /^studio-fuego\//); assert.deepEqual(r.d, [0, 2]);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(async () => (await import("/js/studio.js")).studioOpen()), false);
+});
+await test("Spout (app de Windows, con un puente falso): la proyección y el Estudio mandan fotogramas de verdad; sin la app, lo dice", async () => {
+  await page.evaluate(() => { document.getElementById("modal")?._close?.(null); window.__lumamap.openTab("output"); });
+  await page.locator("summary", { hasText: "Spout" }).click();
+  await page.locator("details", { hasText: "Spout (OBS" }).getByText("es de la app de Windows").waitFor({ timeout: 10000 });
+  await page.evaluate(() => {
+    window.__spoutFrames = [];
+    const had = window.__origDesktop = window.LumaDesktop;
+    window.LumaDesktop = { ...(had || {}), spout: {
+      status: async () => ({ available: true, platform: "win32", senders: [] }),
+      start: async (name) => ({ ok: true, name, adapter: "GPU de prueba" }),
+      stop: async () => true,
+      frame: (name, w, h, data) => { let nz = 0; for (let i = 0; i < data.length; i += 4) if (data[i] || data[i + 1] || data[i + 2]) nz++; window.__spoutFrames.push({ name, w, h, len: data.length, nz }); },
+    } };
+    return true;
+  });
+  try {
+    assert.equal(await page.evaluate(() => window.__lumamap.actions.spout(true, { height: 720, fps: 30 })), true);
+    // El primer fotograma tarda (compila los shaders del lienzo nuevo); luego van seguidos.
+    await page.waitForFunction(() => window.__spoutFrames.length >= 5, null, { timeout: 30000 });
+    const f = await page.evaluate(() => window.__spoutFrames.at(-1));
+    assert.equal(f.name, "LumaMap"); assert.equal(f.h, 720); assert.equal(f.len, f.w * f.h * 4);
+    assert.ok(f.nz > 1000, "la imagen de la proyección, no negra");
+    await page.evaluate(() => window.__lumamap.actions.spout(false));
+    // El Estudio: su propio sender a 1080p fijos; al cerrar el Estudio se para.
+    await page.evaluate(() => { window.__spoutFrames = []; window.__lumamap.openStudio(); });
+    await page.locator(".stu button", { hasText: "Spout" }).click();
+    await page.waitForFunction(() => window.__spoutFrames.length >= 3, null, { timeout: 30000 });
+    const g = await page.evaluate(() => window.__spoutFrames.at(-1));
+    assert.deepEqual([g.name, g.w, g.h], ["LumaMap Estudio", 1920, 1080]); assert.ok(g.nz > 1000);
+    await page.keyboard.press("Escape");
+    const n = await page.evaluate(() => window.__spoutFrames.length);
+    await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => window.__spoutFrames.length), n, "cerrado el Estudio, no manda más");
+  } finally {
+    await page.evaluate(() => { window.__lumamap.actions.spout(false); if (window.__origDesktop) window.LumaDesktop = window.__origDesktop; else delete window.LumaDesktop; });
+  }
 });
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));
 

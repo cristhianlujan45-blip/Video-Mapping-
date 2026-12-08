@@ -269,6 +269,13 @@ export function applyModList(project, master, mods) {
       const l = lookCopy(p[1]);
       if (p[2] === "fx") l.fx[p[3]] = value;
       else if (p[2] === "opacity" || p[2] === "mix") l[p[2]] = value;
+    } else if (p[0] === "shader") {
+      // Controles del shader de una superficie (Estudio de shaders, ISF).
+      if (!project.surfaces.some(s => s.id === p[1])) continue;
+      const l = lookCopy(p[1]);
+      if (l.source?.type !== "shader") continue;
+      if (!l.__src) { l.source = { ...l.source, shaderParams: { ...(l.source.shaderParams || {}) } }; l.__src = true; }
+      l.source.shaderParams[p[2]] = value;
     }
   }
   return { project: P, master };

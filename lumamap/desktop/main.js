@@ -726,6 +726,34 @@ ipcMain.handle("ffgl:close", async (_e, id) => {
 });
 app.on("before-quit", () => { for (const x of ffglInst.values()) x.plugin.close(); ffglInst.clear(); });
 
+// --- Salida Spout (Windows): OBS, TouchDesigner, Resolume, MadMapper… ven la imagen sin la interfaz.
+// Un proceso spoutsend.exe por sender (canal), con nombre; los fotogramas llegan del editor (RGBA).
+const SPOUT = require("./spout.js");
+const spoutSenders = new Map();      // nombre → { sender, wc }
+ipcMain.handle("spout:status", () => ({ available: SPOUT.available(), platform: process.platform,
+  senders: [...spoutSenders.values()].map(x => x.sender.info()) }));
+ipcMain.handle("spout:start", async (e, name) => {
+  if (!SPOUT.available()) return { ok: false, error: process.platform === "win32" ? "Falta spoutsend.exe (reinstala LumaMap)" : "Spout es de Windows (en Mac el equivalente es Syphon)" };
+  const n = SPOUT.cleanName(name);
+  const old = spoutSenders.get(n); if (old) { old.sender.close(); spoutSenders.delete(n); }
+  const sender = new SPOUT.SpoutSender(n, { onExit: (s) => { if (spoutSenders.get(n)?.sender === s) { spoutSenders.delete(n); if (s.error) log("spout", `${n}: ${s.error}`); } } });
+  const wc = e.sender;
+  spoutSenders.set(n, { sender, wc });
+  wc.once("destroyed", () => { const x = spoutSenders.get(n); if (x?.wc === wc) { x.sender.close(); spoutSenders.delete(n); } });
+  const ok = await Promise.race([sender.ready, new Promise(r => setTimeout(() => r(null), 8000))]);
+  if (ok !== true) { sender.close(); spoutSenders.delete(n); return { ok: false, error: sender.error || "spoutsend no respondió" }; }
+  log("spout", `Sender «${n}» listo · ${sender.adapter}`);
+  return { ok: true, name: n, adapter: sender.adapter };
+});
+ipcMain.handle("spout:stop", (_e, name) => { const n = SPOUT.cleanName(name), x = spoutSenders.get(n); if (x) { x.sender.close(); spoutSenders.delete(n); } return true; });
+// Fotogramas: sin respuesta (send, no invoke) para no frenar el dibujo.
+ipcMain.on("spout:frame", (e, name, w, h, data, flipY) => {
+  const x = spoutSenders.get(SPOUT.cleanName(name));
+  if (!x || x.wc !== e.sender || !data) return;
+  try { x.sender.frame(w, h, Buffer.from(data.buffer || data, data.byteOffset || 0, data.byteLength), { flipY: flipY !== false }); } catch {}
+});
+app.on("before-quit", () => { for (const x of spoutSenders.values()) x.sender.close(); spoutSenders.clear(); });
+
 ipcMain.handle("video:release", (_e, url) => {
   try { fs.rmSync(path.join(OPT_DIR, path.basename(decodeURIComponent(new URL(url).pathname))), { force: true }); } catch {}
 });

@@ -15,7 +15,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"))
 
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(stage, { recursive: true });
-for (const f of ["main.js", "preload.js", "ai.js", "ollama-pull.js", "shortcuts.js", "phoneusb.js", "net.js", "optimize.js", "ffglhost.js", "dmx-service.mjs", "remote-service.mjs", "updater.ps1"]) fs.copyFileSync(path.join(here, f), path.join(stage, f));
+for (const f of ["main.js", "preload.js", "ai.js", "ollama-pull.js", "shortcuts.js", "phoneusb.js", "net.js", "optimize.js", "ffglhost.js", "spout.js", "dmx-service.mjs", "remote-service.mjs", "updater.ps1"]) fs.copyFileSync(path.join(here, f), path.join(stage, f));
 // ffmpeg para optimizar videos: se incluye su paquete (con el binario de esta plataforma).
 fs.cpSync(path.join(here, "node_modules", "ffmpeg-static"), path.join(stage, "node_modules", "ffmpeg-static"), { recursive: true });
 // SDK de Claude para el asistente (y lo que necesita al ejecutarse), sin tipos ni mapas de código.
@@ -48,6 +48,20 @@ if (!process.argv.includes("--stage") && (targetPlatform !== process.platform ||
   } else if (targetPlatform === "win32" && !process.argv.includes("--stage")) {
     throw new Error("Falta ffgl/bin/ffglhost.exe: compílalo con «node ffgl/build.mjs --host-only» (Visual Studio C++)");
   } else console.warn("Plugins FFGL: sin anfitrión para " + targetPlatform + " (la app lo dirá en el panel Plugins)");
+}
+// Salida Spout (spout/spoutsend.exe, fuera del .asar): solo Windows. Se compila si falta (y hay compilador).
+if (targetPlatform === "win32") {
+  const built = path.join(here, "spout", "bin", "spoutsend.exe");
+  if (process.platform === "win32" || process.env.MINGW_CXX) {
+    try { await (await import("./spout/build.mjs")).buildSpout({ target: "win32" }); }
+    catch (e) { console.warn("Spout: no se pudo compilar spoutsend:", e.message.split("\n")[0]); }
+  }
+  if (fs.existsSync(built)) {
+    fs.mkdirSync(path.join(stage, "spout"), { recursive: true });
+    fs.copyFileSync(built, path.join(stage, "spout", "spoutsend.exe"));
+  } else if (!process.argv.includes("--stage")) {
+    throw new Error("Falta spout/bin/spoutsend.exe: compílalo con «node spout/build.mjs» (Visual Studio C++)");
+  } else console.warn("Spout: sin spoutsend.exe (la app dirá que falta)");
 }
 fs.cpSync(path.join(here, "..", "web"), path.join(stage, "web"), { recursive: true });
 // Los servicios (Node) importan módulos de web/js: son ES modules.
@@ -114,7 +128,7 @@ if (process.argv[2] === "installer") {
       directories: { app: stage, output: path.join(here, "dist") },
       electronVersion: pkg.devDependencies.electron.replace(/^[^\d]*/, ""),
       asar: true,
-      asarUnpack: ["**/node_modules/ffmpeg-static/**", "ffgl/**"],   // ffmpeg y el anfitrión FFGL deben poder ejecutarse
+      asarUnpack: ["**/node_modules/ffmpeg-static/**", "ffgl/**", "spout/**"],   // ffmpeg y el anfitrión FFGL deben poder ejecutarse
       npmRebuild: false,
       publish: null, // sin autoactualización: no se generan archivos de canal
       artifactName: "LumaMap-Setup.${ext}",   // nombre fijo: el enlace de descarga y el actualizador no cambian
@@ -149,7 +163,7 @@ const out = path.join(here, "dist");
 const [appDir] = await packager({
   dir: stage, out, platform, arch, electronVersion, overwrite: true,
   name: "LumaMap", executableName: "LumaMap", appVersion: pkg.version,
-  appCopyright: "MIT", prune: false, asar: { unpack: "**/node_modules/ffmpeg-static/**", unpackDir: "ffgl" },
+  appCopyright: "MIT", prune: false, asar: { unpack: "**/node_modules/ffmpeg-static/**", unpackDir: "{ffgl,spout}" },
 });
 const label = { win32: "Windows", darwin: "macOS", linux: "Linux" }[platform] || platform;
 const zipFile = path.join(out, `LumaMap-${pkg.version}-${label}-${arch}.zip`);

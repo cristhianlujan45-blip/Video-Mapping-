@@ -10,6 +10,10 @@
 //  - varias pasadas (PASSES) con TARGET, PERSISTENT (memoria entre fotogramas: estelas,
 //    feedback), WIDTH/HEIGHT con expresiones ($WIDTH/2…) y FLOAT.
 // Imágenes importadas (IMPORTED): EN DESARROLLO (se avisa al instalarlo).
+// Extras de LumaMap (los usa el Estudio de shaders y lo que viene de Shadertoy):
+//  - "LUMAMAP_GLSL": 300 (o «#version 300 es» al principio) → GLSL ES 3.00 (bucles, enteros, texture…);
+//  - el sonido en vivo como números, si el código los nombra: LM_BASS, LM_MID, LM_HIGH, LM_LEVEL,
+//    LM_BEAT, LM_BPM, LM_PHASE y las pistas de audio LM_TRACK1…LM_TRACK8 (o LM_TRACK[i]), de 0 a 1.
 
 const KINDS = { float: "float", bool: "bool", long: "int", color: "vec4", point2D: "vec2", event: "bool", image: "sampler2D", audio: "sampler2D", audioFFT: "sampler2D" };
 export const isTexInput = (i) => i.type === "image" || i.type === "audio" || i.type === "audioFFT";
@@ -41,7 +45,9 @@ export function parseISF(text, fallbackName = "Shader") {
   let meta = null;
   if (m) { try { meta = JSON.parse(m[1]); } catch {} }
   if (!meta || typeof meta !== "object") throw new Error("No es un shader ISF: falta la cabecera JSON /* { … } */ al principio.");
-  const body = src.slice(m.index + m[0].length).replace(/^\s*#version[^\n]*\n/m, "");
+  const rest = src.slice(m.index + m[0].length);
+  const glsl3 = meta.LUMAMAP_GLSL === 300 || meta.LUMAMAP_GLSL === "300" || /^\s*#version\s+300/m.test(rest);
+  const body = rest.replace(/^\s*#version[^\n]*\n/m, "");
   if (!/void\s+main\s*\(/.test(body)) throw new Error("El shader no tiene «void main()».");
   if (Array.isArray(meta.IMPORTED) ? meta.IMPORTED.length : meta.IMPORTED && Object.keys(meta.IMPORTED).length)
     throw new Error("Este shader usa imágenes importadas (IMPORTED): EN DESARROLLO (aún no compatible).");
@@ -70,11 +76,22 @@ export function parseISF(text, fallbackName = "Shader") {
     name: String(meta.NAME || meta.DESCRIPTION || fallbackName).slice(0, 60),
     credit: String(meta.CREDIT || "").slice(0, 80),
     description: String(meta.DESCRIPTION || "").slice(0, 200),
-    inputs, passes, body,
+    inputs, passes, body, glsl3, live: LIVE_RE.test(body), source: String(meta.LUMAMAP_SOURCE || "").slice(0, 20),
     usesCamera: inputs.some(i => i.type === "image"), usesAudio: inputs.some(i => i.type === "audio" || i.type === "audioFFT"),
   };
 }
 
+/** Sonido en vivo que un shader puede leer como números (si lo nombra). */
+export const LIVE_NAMES = ["LM_BASS", "LM_MID", "LM_HIGH", "LM_LEVEL", "LM_BEAT", "LM_BPM", "LM_PHASE"];
+const LIVE_RE = /\bLM_(BASS|MID|HIGH|LEVEL|BEAT|BPM|PHASE|TRACK)/;
+const liveHeader = () => `uniform float ${LIVE_NAMES.join(", ")};
+uniform float LM_TRACK[8];
+${Array.from({ length: 8 }, (_, k) => `#define LM_TRACK${k + 1} LM_TRACK[${k}]`).join("\n")}
+`;
+const VERT3 = `#version 300 es
+in vec2 a_pos;
+out vec2 isf_FragNormCoord;
+void main(){ isf_FragNormCoord = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }`;
 const VERT = `attribute vec2 a_pos;
 varying vec2 isf_FragNormCoord;
 void main(){ isf_FragNormCoord = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }`;
@@ -86,16 +103,17 @@ const samplers = (isf) => [...isf.inputs.filter(isTexInput).map(i => i.name), ..
 function header(isf) {
   const ins = isf.inputs.filter(i => !isTexInput(i)).map(i => `uniform ${KINDS[i.type]} ${i.name};`);
   const tex = samplers(isf).map(n => `uniform sampler2D ${n};\nuniform vec2 _${n}_imgSize;`);
-  return `precision highp float;
+  const v3 = isf.glsl3;
+  return `${v3 ? "#version 300 es\n" : ""}precision highp float;
 precision highp int;
-uniform vec2 RENDERSIZE;
+${v3 ? "precision highp sampler2D;\nout vec4 isf_FragColor;\n#define texture2D texture\n" : ""}uniform vec2 RENDERSIZE;
 uniform float TIME;
 uniform float TIMEDELTA;
 uniform int FRAMEINDEX;
 uniform int PASSINDEX;
 uniform vec4 DATE;
-varying vec2 isf_FragNormCoord;
-${ins.join("\n")}
+${v3 ? "in" : "varying"} vec2 isf_FragNormCoord;
+${isf.live ? liveHeader() : ""}${ins.join("\n")}
 ${tex.join("\n")}
 vec4 _isf_px(sampler2D s, vec2 size, vec2 c) { return texture2D(s, c / size); }
 `;
@@ -109,8 +127,21 @@ function translate(isf) {
       .replace(new RegExp(`IMG_NORM_PIXEL\\s*\\(\\s*${n}\\s*,`, "g"), `texture2D(${n},`)
       .replace(new RegExp(`IMG_PIXEL\\s*\\(\\s*${n}\\s*,`, "g"), `_isf_px(${n}, _${n}_imgSize,`);
   }
-  return b;
+  return isf.glsl3 ? b.replace(/\bgl_FragColor\b/g, "isf_FragColor") : b;
 }
+
+/** Lo que leen LM_*: niveles del sonido y las pistas de audio (en el orden de la lista de pistas). */
+export function liveFrom(levels = {}, trackList = [], out = { tracks: new Float32Array(8) }) {
+  out.bass = levels.bass || 0; out.mid = levels.mid || 0; out.high = levels.high || 0;
+  out.level = levels.level ?? ((out.bass + out.mid + out.high) / 3); out.beat = levels.beat || 0;
+  out.bpm = levels.bpm || 120; out.phase = levels.phase || 0;
+  const tv = levels.tracks || {};
+  for (let k = 0; k < 8; k++) out.tracks[k] = +tv[trackList[k]?.id] || 0;
+  return out;
+}
+
+/** El código GLSL completo que se compila (para saber en qué línea empieza el del usuario). */
+export const fragmentSource = (isf) => header(isf) + translate(isf);
 
 /** Espectro de 256 franjas (escala musical: más detalle en graves) desde los datos del analizador. */
 export function spectrum256(bins, out = new Uint8Array(256)) {
@@ -173,7 +204,7 @@ export class ShaderCache {
     let p = null;
     try {
       const prog = gl.createProgram();
-      gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, isf.glsl3 ? VERT3 : VERT));
       gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, header(isf) + translate(isf)));
       gl.bindAttribLocation(prog, 0, "a_pos");
       gl.linkProgram(prog);
@@ -181,6 +212,7 @@ export class ShaderCache {
       const u = (n) => gl.getUniformLocation(prog, n);
       p = { prog, isf, loc: { size: u("RENDERSIZE"), time: u("TIME"), dt: u("TIMEDELTA"), frame: u("FRAMEINDEX"), pass: u("PASSINDEX"), date: u("DATE"),
         ins: isf.inputs.map(i => isTexInput(i) ? null : u(i.name)),
+        live: isf.live ? LIVE_NAMES.map(u) : null, tracks: isf.live ? u("LM_TRACK") || u("LM_TRACK[0]") : null,
         tex: samplers(isf).map(n => ({ name: n, s: u(n), size: u(`_${n}_imgSize`) })) } };
     } catch (e) { this.errors.set(id, String(e.message || e).slice(0, 400)); }
     this.progs.set(id, p);
@@ -219,7 +251,7 @@ export class ShaderCache {
    * Dibuja un shader en el lienzo de esta superficie: { canvas, version } o null.
    * images: { nombre: elemento (video/lienzo/img) } · audio: { fft: Uint8Array(256), wave: Uint8Array }
    */
-  draw(key, id, isf, params = {}, { width = 960, height = 540, time = 0, images = {}, audio = null } = {}) {
+  draw(key, id, isf, params = {}, { width = 960, height = 540, time = 0, images = {}, audio = null, live = null } = {}) {
     const p = this.program(id, isf);
     if (!p) return null;
     const gl = this.gl, c = this.canvas;
@@ -241,6 +273,11 @@ export class ShaderCache {
     gl.uniform1f(L.dt, Math.max(0, time - e.last));
     gl.uniform1i(L.frame, e.frame);
     gl.uniform4f(L.date, d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds());
+    if (L.live) {
+      const lv = live || {};
+      LIVE_NAMES.forEach((n, k) => { if (L.live[k]) gl.uniform1f(L.live[k], +lv[n.slice(3).toLowerCase()] || 0); });
+      if (L.tracks) gl.uniform1fv(L.tracks, lv.tracks?.length === 8 ? lv.tracks : Float32Array.from({ length: 8 }, (_, k) => +lv.tracks?.[k] || 0));
+    }
     isf.inputs.forEach((i, k) => {
       const v = params[i.name] ?? i.def, l = L.ins[k];
       if (!l) return;

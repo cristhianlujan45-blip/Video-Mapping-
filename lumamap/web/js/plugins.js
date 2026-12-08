@@ -173,6 +173,8 @@ export function removePlugin(id) {
   saveUser(); saveOff(); changed();
   return true;
 }
+/** El texto ISF tal cual de un shader de un plugin (el Estudio lee de ahí el código original). */
+export function shaderText(pluginId, i = 0) { loadPlugins(); return plugins.get(pluginId)?.plugin.shaders[i]?.isf || ""; }
 /** [{ id, name, version, author, description, bundled, enabled, counts:{effects,animations,shaders} }] */
 export function listPlugins() {
   loadPlugins();

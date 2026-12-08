@@ -16,6 +16,7 @@ import { cameraIfReady, getCamera } from "../sources.js";
 import { ShaderCache, spectrumFromLevels } from "../isf.js";
 import { getShader } from "../plugins.js";
 import { Particles } from "./particles.js";
+import { startSpout, spoutBridge } from "../spout.js";
 import { GpuParticles, gpuParticlesSupported, gpuSizeFor } from "./gpuparticles.js";
 import { pyFor } from "./pyapi.js";
 import { builtin as pyBuiltin, PyError, Tuple as PyTuple } from "./py.js";
@@ -256,6 +257,7 @@ export class NetEngine {
       if (!net.nodes.some(n => n.type === "export" && n.fam === "CHOP")) continue;
       for (const e of this.cooker(net).exports()) out.push(e);
     }
+    this.spoutSweep();
     return out;
   }
   /** Las salidas y los visores siguen el reloj del editor si lo hay; si no (ventana de salida sola), el suyo. */
@@ -938,11 +940,15 @@ export class NetEngine {
     // Solo envía el motor del editor (las ventanas de salida también cocinan la red: no repiten).
     if (!this.opts.app) return;
     const ck = this.cooker(net), key = node.id + "/red";
-    const ws = this.opts.app.remote?.ws;
-    if (!ws || ws.readyState !== 1) { ck.errors.set(key, "sin servidor local: la salida por red es de la app de escritorio (o abriendo LumaMap desde su servidor)"); return; }
-    ck.errors.delete(key);
     let N = this.nets ||= new Map(), R = N.get(node.id);
     if (!R) { const c = document.createElement("canvas"); N.set(node.id, R = { c, g: c.getContext("2d"), last: 0, busy: false, sent: 0, bytes: 0, t0: performance.now() }); }
+    R.seen = this.frameNo;
+    R.ch = netChannel(p.channel, node.name);
+    if (p.spout) this.spoutSend(ck, node, R, p, img);
+    else if (R.sp) { R.sp.stop(); R.sp = null; ck.errors.delete(node.id + "/spout"); }
+    const ws = this.opts.app.remote?.ws;
+    if (!ws || ws.readyState !== 1) { if (!p.spout) ck.errors.set(key, "sin servidor local: la salida por red es de la app de escritorio (o abriendo LumaMap desde su servidor)"); return; }
+    ck.errors.delete(key);
     const now = performance.now(), fps = +p.fps || 25;
     if (R.busy || now - R.last < 1000 / fps - 2 || ws.bufferedAmount > 4_000_000) return;
     R.last = now; R.busy = true;
@@ -962,8 +968,37 @@ export class NetEngine {
       } finally { R.busy = false; }
     }, "image/jpeg", Math.max(0.3, Math.min(0.95, +p.quality || 0.8)));
   }
+  /** Spout de un nodo «Salida por red»: un sender «LumaMap <canal>» con lo que le entra (sin comprimir). */
+  spoutSend(ck, node, R, p, img) {
+    const ek = node.id + "/spout";
+    if (!spoutBridge()) { ck.errors.set(ek, "Spout es de la app de Windows"); return; }
+    if (R.spErr) { ck.errors.set(ek, "Spout: " + R.spErr); return; }
+    ck.errors.delete(ek);
+    R.img = img;
+    const name = ("LumaMap " + R.ch).slice(0, 60);
+    if (R.sp && R.sp.name !== name) { R.sp.stop(); R.sp = null; }
+    if (!R.sp) {
+      if (R.spStarting) return;
+      R.spStarting = true;
+      const hh = Math.max(64, Math.min(2160, +p.size || 720)) & ~1;
+      const size = { get width() { return Math.max(64, Math.round(hh * R.img.w / R.img.h)) & ~1; }, height: hh };
+      startSpout(() => ({ canvas: size, gl: this.r.getContext(), dispose: () => {},
+        render: () => { const ww = size.width; this.ensureCanvas(ww, hh); this.pass(this.mat("blit", BLIT), null, { s0: R.img.tex, srcSize: [R.img.w, R.img.h], fit: 1, flipX: 0 }, [0, 0, ww, hh]); } }),
+      { name, height: hh, fps: Math.max(10, +p.fps || 25) })
+        .then((sp) => { if (R.dead) sp.stop(); else R.sp = sp; })
+        .catch((e) => { R.spErr = e.message; setTimeout(() => { R.spErr = null; }, 5000); })
+        .finally(() => { R.spStarting = false; });
+      return;
+    }
+    R.sp.tick(performance.now());
+  }
+  /** Para los Spout de los nodos que ya no envían (apagados, borrados o sin entrada). */
+  spoutSweep() {
+    if (!this.nets) return;
+    for (const R of this.nets.values()) if (R.sp && R.seen !== this.frameNo) { R.sp.stop(); R.sp = null; }
+  }
   /** Estado de la salida por red de un nodo: null o { ch, sent, fps } (fps medidos). */
-  netInfo(id) { const R = this.nets?.get(id); return R ? { ch: R.ch, sent: R.sent, fps: R.sent / Math.max(1, (performance.now() - R.t0) / 1000) } : null; }
+  netInfo(id) { const R = this.nets?.get(id); return R ? { ch: R.ch, sent: R.sent, fps: R.sent / Math.max(1, (performance.now() - R.t0) / 1000), spout: R.sp ? R.sp.name : null } : null; }
 
   /** Simula las partículas de un nodo una vez por fotograma. */
   particleSim(net, node, pp) {
@@ -1144,6 +1179,7 @@ export class NetEngine {
     for (const k of [...this.mats.keys()]) if (k.startsWith("glsl:") && !live.has(k.split(":")[1])) { this.mats.get(k).dispose(); this.mats.delete(k); this.shaderErrors.delete(k); }
   }
   dispose() {
+    for (const R of this.nets?.values() || []) { R.dead = true; R.sp?.stop(); R.sp = null; }
     if (this.onKey) { window.removeEventListener("keydown", this.onKey, true); window.removeEventListener("keyup", this.onKey, true); }
     for (const rt of this.rts.values()) rt.dispose();
     this.shaders?.dispose();

@@ -4,6 +4,7 @@
 //   · cleanCode(): quita lo que sobra de la respuesta (``` , explicaciones pegadas…);
 //   · templateFor(): sin IA, la plantilla más parecida a lo que pides (honesto: no inventa).
 // La prueba y la reparación (aplicar, mirar el error, pedir que lo arregle) las hace el editor.
+import { FACTORY } from "../shaderlib.js";
 
 const PY_COMMON = `Es el «Python de LumaMap»: Python 3 sin clases propias, sin import de otras librerías (solo math, random, time, colorsys), sin archivos ni red.
 Variables globales que existen: op('nombre') (un nodo de la red: op('x').par.parametro = valor para cambiarlo; op('lfo1')['chan1'] es un canal y se usa como número; op('tabla1')[fila, col]), ops('patron*'), me (este nodo), absTime.seconds (tiempo en segundos), absTime.frame, print(...) (a la consola).
@@ -32,6 +33,15 @@ Tienes: vec2 uv (0..1), vec2 res (resolución en píxeles), float time (segundos
 Usa números con punto (1.0, no 1).`,
   "glsl:mat": `Es el color de un GLSL MAT de LumaMap (material 3D, GLSL ES 3.0). Escribe SOLO el cuerpo de una función que devuelve vec4 con return.
 Tienes: vec2 vUv, vec3 vNormal, vec3 vPos (posición en el mundo), float time, float u1..u4, vec4 tex(vUv) (la textura elegida), float light() (luz difusa 0..1), snoise(vec3), hsv2rgb(vec3). Usa números con punto (1.0).`,
+  "glsl:studio": `Es un shader del Estudio de shaders de LumaMap, escrito como en Shadertoy (GLSL ES 3.0): el código COMPLETO con
+void mainImage(out vec4 fragColor, in vec2 fragCoord) { … } y las funciones que necesites antes.
+Tienes iTime, iResolution, iFrame y el sonido en vivo de 0 a 1: iBass, iMid, iHigh, iLevel, iBeat, iPhase (fase del compás 0..1), iBPM y las pistas de audio iTrack1 … iTrack8 (bombo, bajo, voz… de cada pista).
+Controles para el usuario (salen como deslizadores; decláralos arriba así, uno por línea, con su etiqueta en español):
+uniform float uVel; // @param 0 3 1 "Velocidad"
+uniform vec3 uColor; // @color #ff3366 "Color"
+uniform bool uOn; // @toggle 1 "Encendido"
+uniform int uModo; // @list 0 "Uno,Dos,Tres" "Modo"
+No uses iChannel ni texturas. Que se mueva con la música (iBass, iBeat o un iTrack). Usa números con punto (1.0, no 1) y bucles con límite fijo.`,
   "glsl:vert": `Es la deformación de vértices de un GLSL MAT de LumaMap (GLSL ES 3.0). Escribe SOLO el cuerpo de una función que devuelve la posición nueva como vec3 con return.
 Tienes: vec3 position, vec3 normal, vec2 uv, float time, float u1..u4, snoise(vec3). Usa números con punto (1.0).`,
 };
@@ -59,6 +69,7 @@ export function cleanCode(text, kind) {
   const fence = /```[a-zA-Z0-9]*\n([\s\S]*?)```/.exec(c);
   if (fence) c = fence[1];
   c = c.replace(/^\s*```[a-zA-Z0-9]*\s*$/gm, "").replace(/\t/g, "    ");
+  if (kind === "glsl:studio") return c.replace(/^\s*#version.*$/gm, "").replace(/^\s*precision .*;$/gm, "").replace(/^\n+|\s+$/g, "") + "\n";
   if (kind?.startsWith("glsl")) {
     // Si escribió la función entera, quedarse con el cuerpo.
     const m = /(?:vec4|vec3)\s+(?:cook|main|color|deform|mainImage)\s*\([^)]*\)\s*\{([\s\S]*)\}\s*$/.exec(c.trim());
@@ -218,6 +229,15 @@ return vec4(vec3(0.0, 0.9, 1.0) * (0.2 + f * 2.0), 1.0);`),
   ],
 };
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+// El Estudio de shaders: sin IA, el shader de la biblioteca de fábrica más parecido.
+const STUDIO_KEYS = { tunel: "tunnel tubo viaje anillos", plasma: "liquido colores psicodelico lava", espectro: "circulo ecualizador frecuencias audio",
+  estrellas: "espacio warp galaxia star", caleidoscopio: "kaleido espejo simetria mandala", synthwave: "retro sol 80 outrun rejilla",
+  julia: "fractal mandelbrot", metabolas: "blob gotas burbujas lava", voronoi: "celulas piedras mosaico", anillos: "ondas golpe compas beat",
+  glitch: "error digital rgb roto", lluvia: "matrix codigo hacker", aurora: "boreal cielo norte", fuego: "llamas fire calor",
+  hexagonos: "panal colmena hexagono", esfera: "bola 3d planeta", toroide: "dona donut neon 3d", espiral: "hipnotico remolino",
+  barras: "pistas ecualizador vumetro barras", moire: "lineas optico", causticas: "agua mar piscina olas", galaxia: "espiral estrellas cosmos",
+  laseres: "laser luces rayos discoteca", truchet: "laberinto lineas", cubos: "cajas 3d infinito cubo" };
+TEMPLATES["glsl:studio"] = FACTORY.map(f => T(norm(f.name + " " + f.cat + " " + (Object.entries(STUDIO_KEYS).find(([k]) => f.id.includes(k))?.[1] || "")).split(/[^a-z0-9]+/).filter(w => w.length > 3).join(" "), f.name, f.code));
 /** La plantilla más parecida a lo pedido (o la primera de ese tipo). */
 export function templateFor(kind, request) {
   const list = TEMPLATES[kind] || TEMPLATES["glsl:top"];

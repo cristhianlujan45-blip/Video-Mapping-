@@ -37,7 +37,7 @@ Comparado función por función con Resolume Arena 7. Lo que faltaba se ha añad
 | Crossfader A/B, transiciones | Mezclador A/B por superficie (fader y GO) + 8 transiciones de escena | ✅ |
 | Grabar la salida, BPM, tap tempo, MIDI clock, timecode | Igual, y además **🎬 Exportar el show a video**: todo el show en un MP4 de hasta 4K dibujado fotograma a fotograma (sin saltos aunque el equipo no pueda moverlo en directo), con la canción | ✅ (más que Resolume) |
 | Audio-reactivo | Bandas, golpe, FFT para shaders, VJ automático que reconoce las partes del tema | ✅ (más que Resolume) |
-| Spout / Syphon / NDI | «Salida por red» (MJPEG por canales, para OBS/vMix/TouchDesigner); NDI/Spout/Syphon nativos: no | EN DESARROLLO (parcial) |
+| Spout / Syphon / NDI | **Spout nativo en Windows** (proyección, Estudio de shaders y cada nodo «Salida por red», sin comprimir, en la GPU) y «Salida por red» MJPEG por canales; NDI y Syphon nativos: no | ✅ Spout · NDI/Syphon EN DESARROLLO |
 | Códec DXV (reversa perfecta) | La reversa va fotograma a fotograma; más fluida con videos cortos o convertidos | parcial |
 | Wire (editor de nodos) | No (se usan shaders ISF hechos en Wire/ISF) | no previsto |
 
@@ -93,7 +93,7 @@ de nodos de verdad** (botón «Nodos» arriba).
 - **Cada nodo con su visor en vivo** (imagen, gráfica de canales o resumen), banderas **⏻ bypass**, **👁 de fondo (display)** y visor, su resolución, **tiempo de cálculo** y errores (el GLSL dice la línea que falla). La imagen elegida se ve **de fondo** detrás de la red; F11 la pone a pantalla completa.
 - **Proyectar**: «▶ Usar en superficie» o Contenido → **Red de nodos** (elige red y salida). Los parámetros de los nodos se pueden mover con **MIDI, OSC, el mando o Mi panel** (Aprender). Todo se guarda con el proyecto (y deshacer funciona). Funciona en Windows, Mac, el navegador y la APK (en el teléfono, panel abajo y gestos táctiles).
 - **14 ejemplos**: **Python: anillos al ritmo** (Script TOP + DAT Execute), túnel de feedback al ritmo, cubo 3D con textura de la red, **mover un objeto 3D con la mano**, mover con el movimiento (sin IA), **barras 3D del sonido con instancias**, cámara en caleidoscopio con bordes, texto que late, plasma en GLSL, imagen deformada con ruido, **chispas 3D que explotan con el golpe**, **tu modelo 3D con luces**, **título animado con fotogramas clave** y **panel de control para un efecto**. Y dos capítulos del tutorial con Luma (19 · «Redes como TouchDesigner» y 20 · «Redes pro: 3D, animación y subredes»).
-- **Lo que TouchDesigner tiene y aquí aún no**: el Python completo de TouchDesigner (LumaMap trae su propio Python 3 seguro, un subconjunto: ver abajo), POPs, salida NDI/Spout/Syphon nativa (necesita los kits de cada sistema; mientras tanto, la «Salida por red» manda cada imagen de la red en MJPEG) y varios monitores por Window COMP a la vez sin superficies: **EN DESARROLLO**.
+- **Lo que TouchDesigner tiene y aquí aún no**: el Python completo de TouchDesigner (LumaMap trae su propio Python 3 seguro, un subconjunto: ver abajo), POPs, salida NDI/Syphon nativa (necesita los kits de cada sistema; mientras tanto, la «Salida por red» manda cada imagen de la red en MJPEG, y en Windows también por Spout) y varios monitores por Window COMP a la vez sin superficies: **EN DESARROLLO**.
 
 | TouchDesigner | En LumaMap | Estado |
 |---|---|---|
@@ -120,7 +120,44 @@ de nodos de verdad** (botón «Nodos» arriba).
 | Base COMP, Replicator, Panel COMPs | Subredes (Ctrl+G, I, U), replicador y deslizador/botón/pad XY con panel de control | ✅ nuevo |
 | Movie File Out, Audio File In, MIDI/OSC In, Window COMP | Grabar video, audio de un archivo, MIDI In/OSC In con todos los controles y ventana a un proyector | ✅ nuevo |
 | GLSL MAT, particlesGPU | Material GLSL (color y vértices) y partículas en la GPU (hasta 1 048 576) | ✅ nuevo |
-| NDI, Spout, Syphon | «Salida por red» por canales MJPEG (OBS, vMix, TouchDesigner) desde la proyección o desde cualquier nodo; NDI/Spout/Syphon nativos: EN DESARROLLO | ⏳ (parcial) |
+| NDI, Spout, Syphon | **Spout nativo (Windows)** desde la proyección, el Estudio o cualquier nodo («🟢 También por Spout»), y «Salida por red» por canales MJPEG (OBS, vMix, TouchDesigner); NDI/Syphon nativos: EN DESARROLLO | ✅ Spout · ⏳ NDI/Syphon |
+
+## 🎛 Estudio de shaders (visuales al ritmo)
+
+**Crear → 🎛 Estudio de shaders** (o Contenido → «Abrir el estudio», o Ctrl+K «estudio»).
+Una pantalla completa para visuales GLSL que se mueven con la música, con todo lo que
+trae un plugin tipo ShaderKick y más:
+
+| Función | En LumaMap |
+|---|---|
+| Biblioteca de shaders | **25 shaders de fábrica** al ritmo (túnel, plasma, espectro, galaxia, láseres, fuego, cubos 3D…), con buscador, categorías, ★ favoritos y «Mis shaders» |
+| Reacción al sonido | `iBass`, `iMid`, `iHigh`, `iLevel`, `iBeat`, `iBPM`, `iPhase` y **las 8 pistas** (`iTrack1…iTrack8`, con su ADSR). Cada shader de fábrica tiene «Lo mueve» para elegir graves, golpe… o una pista |
+| Controles en el propio código | `uniform float uVel; // @param 0 2 1 "Velocidad"`, `@color #ff3366`, `@toggle`, `@point`, `@list 0 "A,B,C"` → deslizadores, color, interruptor… sin escribir JSON |
+| MIDI y automatización | Cada control del shader (y del rack) se aprende con MIDI y se anima con «〰 Animar al ritmo» / LFO, en la superficie |
+| Rack de efectos | Estela, resplandor, separar RGB, caleidoscopio, espejo, píxeles, líneas de TV, viñeta, contraste, girar el color, zoom y flash con el golpe. Va **dentro** del shader: sale igual en la superficie, al grabar y por la salida por red |
+| Editor de código | Ctrl+Enter aplica; si hay un error se marca **la línea que tú escribiste** y el shader anterior sigue en pantalla |
+| Pegar de Shadertoy / GLSL Sandbox / ISF | `mainImage`, `iTime`, `iResolution`, `iMouse` (un punto que mueves), `iChannel0…3` (sonido o cámara/video) en GLSL ES 3.00 |
+| ✨ Con IA (opcional) | Pides «túnel de neón que late con el bombo» y la IA escribe el shader, lo compila y lo corrige sola (hasta 2 intentos). Sin IA, elige el shader de la biblioteca más parecido |
+| Rendimiento | Vista a 30/60 fps, calidad ½/¾/alta, miniaturas quietas para equipos modestos |
+| Guardar y exportar | 💾 lo guarda como plugin (se proyecta en cualquier superficie). ⬇ .fs exporta ISF para Resolume, VDMX, Millumin…: allí el sonido sale como deslizadores «Sonido: graves…» que unes al audio de ese programa |
+| Salida Spout (Windows) | Botón «Spout» del Estudio: el shader limpio a 1080p para OBS (plugin Spout2), TouchDesigner, Resolume, MadMapper… La proyección entera: Proyectar → «🟢 Spout» (nombre, 720p–4K, 30–60 fps) |
+
+## 🟢 Salida Spout (Windows)
+
+La imagen **limpia, sin comprimir y sin la interfaz** pasa a otros programas del mismo PC por la
+tarjeta gráfica (textura compartida de DirectX 11), con el SDK oficial de
+[Spout2](https://github.com/leadedge/Spout2) (BSD-2):
+
+- **Proyectar → 🟢 Spout**: lo que sale por el proyector, con el nombre que elijas, de 720p a 4K y 30 (por defecto), 50 o 60 fps.
+- **Estudio de shaders → Spout**: el shader que editas, a 1920×1080 fijos (sender «LumaMap Estudio»).
+- **Redes de nodos → «Salida por red» → 🟢 También por Spout**: cada nodo es un sender («LumaMap canal»).
+
+Lo reciben OBS (plugin «Spout2 Plugin for OBS» → Spout2 Capture), TouchDesigner (Syphon Spout In
+TOP), Resolume, MadMapper, Millumin, Unity, Unreal… Cada sender es un proceso aparte
+(`spoutsend.exe`): si falla, LumaMap sigue; si el que recibe va lento, se salta el fotograma en vez
+de acumular retraso. Los píxeles se leen sin parar la GPU (PBO + fence de WebGL2). La CI de
+Windows prueba el `spoutsend.exe` real: un sender y un receptor de DirectX 11 comparando píxeles.
+En Mac (Syphon) y Android no hay Spout: la app lo dice y ofrece la «Salida por red» (MJPEG).
 
 ## Modo simple y modo profesional
 
@@ -460,7 +497,8 @@ cd lumamap
 npm test                 # geometría, modelo, historial, dibujo, motor de parámetros, MIDI,
                          # Art-Net/sACN, pixel mapping, timecode LTC, show, servidor y OSC,
                          # y las piezas de Android (OSC, MIDI, USB-DMX, IA) con puentes falsos,
-                         # móvil por cable (adb simulado) y plugins/ISF
+                         # móvil por cable (adb simulado), plugins/ISF, el Estudio de shaders
+                         # y la salida Spout (con un spoutsend falso; el real, en la CI de Windows)
 npm run test:browser     # extremo a extremo en Chromium (necesita Playwright), y CADA efecto,
                          # estilo, animación y shader dibujado de verdad en la GPU
 npm run test:perf        # velocidad como en un móvil (412×915, CPU ×4) con límites:
