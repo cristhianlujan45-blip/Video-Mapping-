@@ -33,6 +33,7 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["Algo distinto en cada pantalla del mosaico", "Elige P1, P2… arriba del lienzo y pon un video, una foto o una animación distinta en cada pantalla. Al encender el mosaico cada una recibe su superficie.", () => goToSection(app, "output", "un solo HDMI")],
       ["Reproducir videos HAP", "Los .mov HAP de Resolume, MadMapper o TouchDesigner (Hap, Hap Alpha, Hap Q, Hap Q Alpha) se importan sin convertir y se reproducen con la tarjeta gráfica, con transparencia y saltos instantáneos.", () => app.actions?.importMedia?.("selected")],
       ["✨ Escribe y se construye", "En los nodos, describe lo que quieres («colores que bailan con la música en caleidoscopio») y la red se arma sola, nodo a nodo. Con IA, cualquier cosa; sin IA, frases sencillas. Ctrl+Espacio.", () => app.openNetwork?.().then(() => import("./panels-network.js")).then(m => m.openBuildPanel?.())],
       ["🤖 Agentes de IA por MCP", "Claude Code, Cursor o Claude Desktop manejan LumaMap: construyen redes, ponen efectos, proyectan y miran el resultado.", () => import("./agent-connect.js").then(m => m.openAgentConnect(app))],

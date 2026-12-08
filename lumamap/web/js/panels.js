@@ -95,6 +95,7 @@ const add = {
       { id: "points", label: "Por puntos", ic: "points" },
     ];
     return h("div", {},
+      screenPicker(app),
       section("Contenido rápido",
         tiles([
           { id: "media", label: "Video, foto o GIF", ic: "upload" },
@@ -494,11 +495,12 @@ const content = {
   render(app) {
     const s = app.surf();
     // Sin superficie elegida: las animaciones (al tocar una se crea una superficie a pantalla completa).
-    if (!s) return anim.render(app);
+    if (!s) return h("div", {}, screenPicker(app), anim.render(app));
     const A = app.actions, look = app.lookSel(), src = look.source;
     const projs = app.S.project.stage3d.projectors;
     const types = [...SOURCE_TYPES, ...(projs.length && !s.face3d ? [{ id: "projector3d", label: "Proyector 3D", ic: "cube" }] : [])];
     const wrap = h("div", {},
+      screenPicker(app),
       s.face3d ? hint("Cara de un objeto 3D: su contenido se ve en la ventana 3D y en lo que proyecta cada proyector.") : null,
       tiles(types.map(t => ({ ...t })), { value: src.type === "shader" ? (camBinding(src) ? (camBinding(src).kind === "media" ? "media" : "camera") : "gen") : src.type, cols: 4, onPick: (id) => {
         if (id === "media" && !app.S.project.media.length) return A.importMedia("selected");
@@ -890,17 +892,65 @@ const layers = {
   },
 };
 
+/** Cuántas pantallas tiene el proyecto: las del mosaico, o las P2…P4 que ya usa alguna superficie. */
+function screensInUse(app) {
+  const P = app.S.project, g = mosaicGrid(P.settings.output.mosaic);
+  const used = Math.max(0, ...P.surfaces.map(x => x.screen || 0));
+  return Math.max(g ? g.cols * g.rows : 0, used);
+}
+/**
+ * «¿En qué pantalla?»: con el mosaico o con varias pantallas, elige cuál editas. Lo que pongas
+ * después (video, foto, animación, texto…) va a la superficie de esa pantalla y sale solo por ella.
+ */
+export function screenPicker(app) {
+  const S = app.S, A = app.actions, P = S.project, n = screensInUse(app);
+  if (n < 2) return null;
+  const cur = S.viewScreen || 0;
+  const has = (k) => P.surfaces.some(x => !x.hidden && x.screen === k);
+  const shared = P.surfaces.filter(x => !x.hidden && !x.screen);
+  const opts = [[0, "Todas"], ...[...Array(n)].map((_, i) => [i + 1, "P" + (i + 1) + (has(i + 1) ? "" : " +")])];
+  return h("div", { class: "screenpick" },
+    h("div", { class: "sl-head" }, h("span", { class: "lab" }, "¿En qué pantalla pones el contenido?")),
+    segmented({ options: opts, value: cur, small: true, cols: Math.min(5, opts.length), onChange: (v) => A.editScreen(+v) }),
+    cur ? hint(`Editando P${cur}: lo que elijas aquí (video, foto, GIF, animación, texto, cámara…) sale solo en P${cur}.${has(cur) ? "" : " Toca P" + cur + " para crearle su superficie."}`)
+      : hint("Toca P1, P2… para poner algo distinto en cada pantalla. «Todas» muestra todo junto."),
+    shared.length ? h("div", {},
+      hint(`${shared.map(x => "«" + x.name + "»").join(", ")} ${shared.length > 1 ? "salen" : "sale"} en TODAS las pantallas a la vez.`),
+      btn({ label: "Que salga solo en P1", kind: "block", onClick: () => A.moveAllToScreen(1) })) : null);
+}
+
 /** «🧩 Mosaico»: P1…P4 en un solo cable HDMI, para un controlador de videowall o un adaptador multipantalla. */
 function mosaicSection(app) {
   const S = app.S, A = app.actions, O = S.project.settings.output, g = mosaicGrid(O.mosaic);
-  const used = new Set(S.project.surfaces.map(x => x.screen || 0));
-  const n = g ? g.cols * g.rows : 0, missing = g ? [...Array(n)].map((_, i) => i + 1).filter(k => !used.has(k)) : [];
+  const n = g ? g.cols * g.rows : 0;
   return fold("🧩 Varias pantallas con un solo HDMI (mosaico)", !!g,
     hint("Un splitter HDMI (1 entrada → 2 o 4 salidas) copia la MISMA imagen en todas: no puede mandar proyecciones distintas. Para eso, LumaMap divide su salida en mosaico y un «controlador de videowall» HDMI (2×2, 1×4…) o un adaptador multipantalla (tipo TripleHead2Go) corta cada parte hacia su pantalla."),
     h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Reparto de la salida (Pantalla 1)")),
-    segmented({ options: MOSAIC_LAYOUTS, value: O.mosaic || "", cols: 2, small: true, onChange: (v) => { app.edit(() => { O.mosaic = v; }); app.renderPanel(); } }),
-    g ? hint(`La ventana de salida (o el HDMI del móvil) ahora lleva P1…P${n} en ${g.cols}×${g.rows}, cada una en su recuadro, en orden de lectura. Cada superficie elige su pantalla en En vivo → «Sale por».${missing.length ? ` Sin superficies todavía: ${missing.map(k => "P" + k).join(", ")}.` : ""}`) : null,
-    g ? btn({ label: S.pattern === "grid" ? "Quitar la identificación" : "Identificar pantallas (P1, P2…)", ic: "screen", kind: "block", onClick: () => A.setPattern("grid") }) : null,
+    segmented({ options: MOSAIC_LAYOUTS, value: O.mosaic || "", cols: 2, small: true, onChange: (v) => {
+      const was = !!mosaicGrid(O.mosaic);
+      app.edit(() => { O.mosaic = v; });
+      const ng = mosaicGrid(v);
+      // Al encenderlo con todo en «Todas» (se vería lo mismo en cada pantalla): una superficie por pantalla.
+      if (ng && !was && !S.project.surfaces.some(x => !x.hidden && x.screen)) {
+        const made = A.splitScreens(ng.cols * ng.rows);
+        A.setViewScreen(1);
+        toast(`Listo: cada pantalla tiene su superficie${made.length ? " (" + made.join(", ") + ")" : ""}. Toca P1, P2… para poner un video, una foto o una animación distinta en cada una.`);
+      }
+      if (!ng && S.viewScreen) A.setViewScreen(0);
+      app.renderPanel();
+    } }),
+    g ? hint(`La ventana de salida (o el HDMI del móvil) lleva P1…P${n} en ${g.cols}×${g.rows}, cada una en su recuadro, en orden de lectura.`) : null,
+    g ? h("div", { class: "list" }, ...[...Array(n)].map((_, i) => {
+      const k = i + 1, mine = S.project.surfaces.filter(x => !x.hidden && x.screen === k);
+      return h("button", { class: `item ${S.viewScreen === k ? "on" : ""}`, onclick: () => { A.editScreen(k); app.openTab("content"); } },
+        h("div", { class: "badge" }, "P" + k),
+        h("div", { class: "name" }, mine.length ? mine.map(x => x.name).join(", ") : "Sin contenido todavía",
+          h("small", {}, mine.length ? "Toca para cambiar su video, foto o animación" : "Toca para crear su superficie y elegir qué sale")));
+    })) : null,
+    g && S.project.surfaces.some(x => !x.hidden && !x.screen) ? h("div", {},
+      hint(`${S.project.surfaces.filter(x => !x.hidden && !x.screen).map(x => "«" + x.name + "»").join(", ")} sale en todas las pantallas a la vez (por eso se ve lo mismo en cada una).`),
+      btn({ label: "Una superficie por pantalla", ic: "screen", kind: "block primary", onClick: () => { const made = A.splitScreens(n); toast(made.length ? `Creadas: ${made.join(", ")}` : "Cada pantalla ya tiene su superficie"); app.renderPanel(); } })) : null,
+    g ? btn({ label: "Identificar pantallas (P1, P2… unos segundos)", ic: "screen", kind: "block", onClick: () => A.identifyScreens() }) : null,
     g ? hint(`Configura el aparato en modo «${g.cols}×${g.rows}» / «videowall» y pon la composición a la resolución que acepta (p. ej. 1920×1080 para un 2×2 de 960×540 por pantalla, o 3840×1080 para 2 lado a lado). El brillo, el estrobo y el ON/OFF de cada pantalla se respetan; los efectos de color por pantalla no.`) : null,
     hint("Sin aparato extra: cada salida física del PC es una pantalla (puertos HDMI/DisplayPort de la tarjeta gráfica, un hub DisplayPort MST o adaptadores USB → HDMI) y se abre con «Pantalla 2/3/4»."));
 }

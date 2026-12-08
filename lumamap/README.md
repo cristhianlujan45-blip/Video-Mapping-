@@ -239,8 +239,12 @@ GPU muestra «no disponible» si Windows no lo expone.
   no se pueden mostrar proyecciones distintas. Con el mosaico, la salida 1 lleva P1…P4 en casillas
   (2 lado a lado, 2 arriba y abajo, 2×2, 3 o 4 lado a lado) y un **controlador de videowall HDMI**
   (2×2, 1×4…) o un **adaptador multipantalla** (tipo TripleHead2Go) corta cada casilla hacia su
-  pantalla. Funciona en Windows, Mac, navegador y en el HDMI del móvil Android. «Identificar
-  pantallas» pone el patrón con «P1», «P2»… grande en cada una. Se respetan el brillo, el estrobo y
+  pantalla. Funciona en Windows, Mac, navegador y en el HDMI del móvil Android. **Contenido distinto
+  en cada pantalla**: al encender el mosaico, lo que había pasa a P1 y cada pantalla recibe su
+  superficie a pantalla completa. Arriba del lienzo (y en Añadir y Contenido) eliges **P1, P2…**: el
+  editor muestra solo esa pantalla y el video, la foto, el GIF, la animación o el texto que pongas sale
+  solo en ella. «Todas» muestra todo junto. «Identificar pantallas» pone el patrón con «P1», «P2»…
+  grande en cada una durante unos segundos. Se respetan el brillo, el estrobo y
   el ON/OFF de cada pantalla; los efectos de color por pantalla no. Sin aparato extra, cada salida
   física del PC (puertos de la tarjeta gráfica, hub DisplayPort MST o adaptadores USB → HDMI) es
   una pantalla P2–P4 aparte.

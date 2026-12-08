@@ -163,6 +163,15 @@ function setProject(p, { keepHistory = false } = {}) {
 }
 app.setProject = setProject;
 
+/** Añade una superficie; si se está editando una pantalla (P1, P2…), sale solo por esa. */
+function addSurf(P, s, source) {
+  if (S.viewScreen && !s.screen) s.screen = S.viewScreen;
+  return M.addSurface(P, s, source);
+}
+/** ¿Se ve esta superficie en la pantalla que se edita? (0 = todas; las de «Todas» salen en cualquiera) */
+const onViewScreen = (s) => !S.viewScreen || !s.screen || s.screen === S.viewScreen;
+app.onViewScreen = onViewScreen;
+
 function select(id, { point = -1 } = {}) {
   if (S.sel !== id) { S.sel = id; S.point = point; renderPanel(); }
   else S.point = point;
@@ -345,7 +354,7 @@ A.addShape = (kind) => {
   const c = viewCenter(), r = S.project.height * 0.22;
   const s = M.SHAPES[kind].make(c.x, c.y, r);
   s.name = uniqueName(s.name);
-  M.addSurface(S.project, s, { type: "gen", gen: "calib" });
+  addSurf(S.project, s, { type: "gen", gen: "calib" });
   select(s.id);
   changed({ panel: true }); commit();
   toast(`${s.name} añadido · arrastra sus puntos`);
@@ -354,7 +363,7 @@ A.addShape = (kind) => {
 A.addMesh = () => {
   const c = viewCenter(), W = S.project.height * 0.6;
   const s = M.createQuad({ name: uniqueName("Malla"), corners: M.rectCorners(c.x - W * 0.66, c.y - W / 2, W * 1.33, W), cols: 4, rows: 3 });
-  M.addSurface(S.project, s, { type: "gen", gen: "calib" });
+  addSurf(S.project, s, { type: "gen", gen: "calib" });
   select(s.id); changed({ panel: true }); commit();
   toast("Malla añadida · mueve cualquier punto para curvar la imagen");
 };
@@ -368,6 +377,7 @@ A.addTemplate = (key) => {
   const t = M.TEMPLATES[key].build();
   for (const s of t.surfaces) {
     s.name = uniqueName(s.name);
+    if (S.viewScreen && !s.screen) s.screen = S.viewScreen;
     S.project.surfaces.push(s);
     for (const other of S.project.scenes) other.looks[s.id] = JSON.parse(JSON.stringify(t.scenes[0].looks[s.id]));
   }
@@ -485,7 +495,69 @@ A.setScreen = (id, n) => {
   changed({ panel: true }); commit();
 };
 /** Qué pantalla se ve en el editor (0 = todas). */
-A.setViewScreen = (n) => { S.viewScreen = n || 0; changed({ panel: true }); };
+A.setViewScreen = (n) => {
+  S.viewScreen = n || 0;
+  // Lo seleccionado tiene que estar en esa pantalla (si no, el contenido iría a otra).
+  const cur = surf();
+  if (S.viewScreen && (!cur || !onViewScreen(cur))) {
+    const P = S.project, mine = P.surfaces.filter(x => !x.hidden && x.screen === S.viewScreen);
+    S.sel = (mine.at(-1) || P.surfaces.filter(x => !x.hidden && onViewScreen(x)).at(-1))?.id || null; S.point = -1;
+  }
+  changed({ panel: true }); updateChrome();
+};
+const SPLIT_GENS = ["plasma", "tunnel", "rainbow", "fire", "stars", "clouds", "spiral", "rings", "sweep"];
+/**
+ * Editar una pantalla (P1, P2…): lo que se ponga después (video, foto, animación, texto…) sale solo
+ * por ella. Si aún no tiene superficie propia, se crea una a pantalla completa.
+ */
+A.editScreen = (n) => {
+  const P = S.project;
+  n = n || 0;
+  // Mosaico con todo en «Todas» (un proyecto de antes): primero, una superficie por pantalla.
+  const g = M.mosaicGrid(P.settings.output.mosaic);
+  if (n && g && !P.surfaces.some(x => !x.hidden && x.screen)) A.splitScreens(g.cols * g.rows);
+  if (n && !P.surfaces.some(x => !x.hidden && x.screen === n)) {
+    const s = M.createQuad({ name: uniqueName("P" + n), corners: M.rectCorners(0, 0, P.width, P.height) });
+    s.screen = n;
+    M.addSurface(P, s, { type: "gen", gen: SPLIT_GENS[(n - 1) % SPLIT_GENS.length] });
+    commit();
+    S.sel = s.id;
+  }
+  A.setViewScreen(n);
+  if (n) toast(`Editando P${n}: lo que pongas ahora sale solo en P${n}`);
+};
+/**
+ * Una superficie por pantalla del mosaico: las que salían por «Todas» pasan a P1 (por eso se veía
+ * lo mismo en todas) y cada pantalla sin superficie recibe una a pantalla completa con su animación.
+ */
+A.splitScreens = (count) => {
+  const P = S.project;
+  const all = P.surfaces.filter(x => !x.hidden && !x.screen);
+  if (all.length && !P.surfaces.some(x => x.screen === 1)) for (const s of all) s.screen = 1;
+  const made = [];
+  for (let k = 1; k <= count; k++) {
+    if (P.surfaces.some(x => !x.hidden && x.screen === k)) continue;
+    const s = M.createQuad({ name: uniqueName("P" + k), corners: M.rectCorners(0, 0, P.width, P.height) });
+    s.screen = k;
+    M.addSurface(P, s, { type: "gen", gen: SPLIT_GENS[(k - 1) % SPLIT_GENS.length] });
+    made.push("P" + k);
+  }
+  changed({ panel: true }); commit();
+  return made;
+};
+/** «Solo en P1»: las superficies que salen por todas las pantallas pasan a una sola. */
+A.moveAllToScreen = (n) => {
+  for (const s of S.project.surfaces) if (!s.hidden && !s.screen) s.screen = n;
+  changed({ panel: true }); commit();
+};
+/** Identificar pantallas: P1, P2… grandes en cada casilla durante unos segundos (no se queda puesto). */
+let identifyTimer = 0;
+A.identifyScreens = (secs = 6) => {
+  clearTimeout(identifyTimer);
+  if (S.pattern !== "grid") A.setPattern("grid");
+  identifyTimer = setTimeout(() => { if (S.pattern === "grid") A.setPattern("grid"); renderPanel(); }, secs * 1000);
+  renderPanel();
+};
 
 /* ---- pantallas de salida: encender/apagar, brillo, efecto ---- */
 A.setScreenCfg = (n, patch, live = false) => {
@@ -1090,12 +1162,15 @@ A.importMedia = async (target = "auto") => {
   const first = added[0];
   if (target === "library") { changed({ panel: true }); commit(); toast(`${added.length} archivo(s) en la biblioteca`); return; }
   const l = lookSel();
-  if (l && target !== "new") {
+  // Editando una pantalla (P1, P2…): el archivo va a su superficie y sale solo por ella.
+  const inScreen = S.viewScreen && surf()?.screen === S.viewScreen;
+  if (l && (target !== "new" || inScreen)) {
     l.source.type = "media"; l.source.mediaId = first.id;
+    if (inScreen) { changed({ panel: true }); commit(); toast(`Listo · sale en P${S.viewScreen}`); return; }
   } else {
     const c = viewCenter(), hgt = S.project.height * 0.5, ar = (first.width || 16) / (first.height || 9);
     const s = M.createQuad({ name: uniqueName(first.name.replace(/\.[^.]+$/, "").slice(0, 24) || "Video"), corners: M.rectCorners(c.x - hgt * ar / 2, c.y - hgt / 2, hgt * ar, hgt) });
-    M.addSurface(S.project, s, { type: "media", mediaId: first.id });
+    addSurf(S.project, s, { type: "media", mediaId: first.id });
     select(s.id);
   }
   changed({ panel: true }); commit();
@@ -1121,7 +1196,7 @@ A.addGif = async (file, { mode = "layer", surfaceId = S.sel, credit = "" } = {})
   // Capa nueva encima, a un tercio de la proyección, centrada y con la proporción del GIF.
   const c = viewCenter(), hgt = S.project.height / 3, ar = (rec.width || 1) / (rec.height || 1);
   const s = M.createQuad({ name: uniqueName("GIF " + rec.name.replace(/\.[^.]+$/, "").slice(0, 18)), corners: M.rectCorners(c.x - hgt * ar / 2, c.y - hgt / 2, hgt * ar, hgt) });
-  M.addSurface(S.project, s, { type: "media", mediaId: rec.id });
+  addSurf(S.project, s, { type: "media", mediaId: rec.id });
   if (!S.playing) A.togglePlay();
   select(s.id);
   changed({ panel: true }); commit();
@@ -1152,7 +1227,7 @@ A.add3DObject = async (look, mode = "new") => {
   else {
     const c = viewCenter(), hh = P.height * 0.7, ww = Math.min(P.width * 0.7, hh * 4 / 3);
     const s = M.createQuad({ name: uniqueName(name.slice(0, 24)), corners: M.rectCorners(c.x - ww / 2, c.y - hh / 2, ww, hh) });
-    M.addSurface(P, s, look);
+    addSurf(P, s, look);
     select(s.id);
   }
   if (!S.playing) A.togglePlay();
@@ -1356,7 +1431,7 @@ A.detectFromPhoto = async () => {
     const P = S.project;
     quads.slice(0, 6).forEach((q, i) => {
       const s = M.createQuad({ name: uniqueName("Detectada " + (i + 1)), corners: q.points.map(p => [p.x * P.width, p.y * P.height]) });
-      M.addSurface(P, s, { type: "gen", gen: "calib" });
+      addSurf(P, s, { type: "gen", gen: "calib" });
       S.sel = s.id;
     });
     changed({ panel: true }); commit();
@@ -1621,7 +1696,7 @@ A.paste = () => {
   c.name = uniqueName(c.name);
   const off = S.project.height * 0.04;
   c.points = c.points.map(p => ({ x: p.x + off, y: p.y + off }));
-  M.addSurface(S.project, c, clipSurface.look.source);
+  addSurf(S.project, c, clipSurface.look.source);
   for (const sc of S.project.scenes) sc.looks[c.id] = JSON.parse(JSON.stringify(clipSurface.look));
   select(c.id); changed({ panel: true }); commit();
   toast("Pegado");
@@ -2285,7 +2360,7 @@ function ensureDrawingSurface() {
   if (!s || !isDraw(s)) s = [...S.project.surfaces].reverse().find(isDraw) || null;
   if (!s) {
     s = M.createQuad({ name: uniqueName("Dibujo"), corners: M.rectCorners(0, 0, S.project.width, S.project.height) });
-    M.addSurface(S.project, s, { type: "drawing" });
+    addSurf(S.project, s, { type: "drawing" });
     changed(); commit();
     toast("Lienzo de dibujo creado sobre toda la salida");
   }
@@ -2296,7 +2371,7 @@ app.ensureDrawingSurface = ensureDrawingSurface;
 
 A.newCanvas = () => {
   const s = M.createQuad({ name: uniqueName("Dibujo"), corners: M.rectCorners(0, 0, S.project.width, S.project.height) });
-  M.addSurface(S.project, s, { type: "drawing" });
+  addSurf(S.project, s, { type: "drawing" });
   select(s.id); changed({ panel: true }); commit();
 };
 A.drawOn = () => { // convierte la superficie seleccionada en lienzo
@@ -2401,7 +2476,7 @@ function hitPoint(s, p, r) {
 function hitSurface(p) {
   for (let i = S.project.surfaces.length - 1; i >= 0; i--) {
     const s = S.project.surfaces[i];
-    if (s.hidden) continue;
+    if (s.hidden || !onViewScreen(s)) continue;
     if (pointInPolygon(p, surfaceOutline(s))) return s;
   }
   return null;
@@ -2780,7 +2855,7 @@ function finishShape() {
   if (pts.length > 64) pts = simplify(pts, hitRadius(6));
   if (pts.length > 64) pts = pts.filter((_, i) => i % Math.ceil(pts.length / 64) === 0);
   const s = M.createPoly({ name: uniqueName(S.shapeKind === "trace" ? "Forma libre" : "Polígono"), points: pts });
-  M.addSurface(S.project, s, { type: "gen", gen: "plasma", color: "#00e5ff", color2: "#ff00aa" });
+  addSurf(S.project, s, { type: "gen", gen: "plasma", color: "#00e5ff", color2: "#ff00aa" });
   S.draft = [];
   select(s.id);
   setMode("edit");
@@ -2949,6 +3024,20 @@ function updateChrome() {
       btn({ ic: "copy", kind: "icon", title: "Duplicar", onClick: A.duplicate }),
       btn({ ic: s.locked ? "lock" : "unlock", kind: "icon", title: s.locked ? "Desbloquear" : "Bloquear", onClick: () => A.toggleLock() }),
       btn({ ic: "trash", kind: "icon", title: "Eliminar", onClick: () => A.remove() }));
+  }
+  // Con mosaico o varias pantallas: qué pantalla se edita, siempre a la vista (y se cambia con un toque).
+  const scb = $("#scrbar");
+  if (scb) {
+    const g = M.mosaicGrid(S.project.settings.output.mosaic);
+    const n = Math.max(g ? g.cols * g.rows : 0, ...S.project.surfaces.map(x => x.screen || 0));
+    const showScr = n >= 2 && !S.projecting && S.mode !== "preview";
+    scb.classList.toggle("show", showScr);
+    const key = showScr ? n + ":" + (S.viewScreen || 0) : "";
+    if (scb.dataset.k !== key) {
+      scb.dataset.k = key;
+      scb.replaceChildren(...(showScr ? [h("span", {}, "Editando"),
+        ...[0, ...Array.from({ length: n }, (_, i) => i + 1)].map(k => h("button", { class: (S.viewScreen || 0) === k ? "on" : "", title: k ? `Poner contenido solo en P${k}` : "Ver todas las pantallas juntas", onclick: () => A.editScreen(k) }, k ? "P" + k : "Todas"))] : []));
+    }
   }
   $("#nudge").classList.toggle("show", !!(s && S.point >= 0 && S.mode === "edit" && !s.locked && !S.projecting));
   const fl = document.getElementById("fineLbl");
@@ -3350,7 +3439,7 @@ function drawOverlay(v, view) {
   if (showGuides && (!S.projecting || S.guides)) {
     drawGuides(ctx, P, view, {
       selectedId: S.mode === "edit" || S.mode === "mask" ? S.sel : null,
-      pointIdx: S.point, scale: d, showAll: S.mode !== "draw",
+      pointIdx: S.point, scale: d, showAll: S.mode !== "draw", screen: S.viewScreen || 0,
       edges: S.mode === "edit", edgeActive: G?.type === "edge" ? G.h.side : null, rot: S.mode === "edit" && surf() ? rotHandle(surf()) : null, rotActive: G?.type === "rotate" ? G.deg : null,
     });
   }
@@ -3881,7 +3970,7 @@ async function init() {
     if (!s) {
       const P = S.project, w = P.width / 3, hh = P.height / 3;
       s = M.createQuad({ name: payload.label || "Superficie", corners: M.rectCorners(Math.max(0, Math.min(P.width - w, p.x - w / 2)), Math.max(0, Math.min(P.height - hh, p.y - hh / 2)), w, hh) });
-      M.addSurface(P, s, { type: "gen", gen: "plasma" });
+      addSurf(P, s, { type: "gen", gen: "plasma" });
     }
     select(s.id);
     payload.apply(app);

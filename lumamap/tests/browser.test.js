@@ -2759,9 +2759,47 @@ await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un v
   const fold = page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" });
   await fold.locator("summary").click();
   assert.match(await fold.textContent(), /splitter/i);
+  // Proyecto con todo en «Todas» (así se veía lo mismo en cada pantalla): al encender el mosaico,
+  // lo de antes pasa a P1 y P2 recibe su propia superficie; el editor queda editando P1.
+  await page.evaluate(() => { const P = window.__lumamap.S.project; window.__mosBefore = P.surfaces.map(x => [x.id, x.screen || 0]); for (const x of P.surfaces) x.screen = 0; });
   await fold.locator("button", { hasText: "2 lado a lado" }).click();
   assert.equal(await page.evaluate(() => window.__lumamap.S.project.settings.output.mosaic), "2x1");
   assert.match(await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).textContent(), /P1…P2/);
+  const split = await page.evaluate(() => { const a = window.__lumamap, P = a.S.project, vis = P.surfaces.filter(x => !x.hidden);
+    return { todas: vis.filter(x => !x.screen).length, p2: vis.filter(x => x.screen === 2).length, view: a.S.viewScreen, bar: document.querySelector("#scrbar.show")?.textContent || "" }; });
+  assert.deepEqual([split.todas, split.p2, split.view], [0, 1, 1], JSON.stringify(split));
+  assert.match(split.bar, /Todas.*P1.*P2/);
+  // Contenido distinto en cada pantalla, como lo hace alguien: elige P1 o P2 (en Contenido) y pone algo.
+  await page.evaluate(() => window.__lumamap.openTab("content"));
+  await page.locator("#panelBody .screenpick button", { hasText: /^P1/ }).click();
+  await page.evaluate(() => window.__lumamap.actions.setSource({ type: "color", color: "#ff0000" }));
+  await page.locator("#panelBody .screenpick button", { hasText: /^P2/ }).click();
+  assert.equal(await page.evaluate(() => { const a = window.__lumamap; return a.S.project.surfaces.find(x => x.id === a.S.sel).screen; }), 2, "lo elegido está en P2");
+  await page.evaluate(() => window.__lumamap.actions.setSource({ type: "color", color: "#0000ff" }));
+  // En el lienzo del editor solo se toca lo de la pantalla que se edita.
+  assert.ok(await page.evaluate(() => { const a = window.__lumamap; return a.S.project.surfaces.filter(x => !x.hidden && x.screen === 1).every(x => !a.onViewScreen(x)); }), "P1 no se toca editando P2");
+  const [pop0] = await Promise.all([page.waitForEvent("popup"), page.evaluate(() => window.__lumamap.actions.openWindow(1))]);
+  try {
+    await pop0.waitForFunction(() => /Mosaico 2×1/.test(document.querySelector("#hud small").textContent), null, { timeout: 20000 });
+    await pop0.addStyleTag({ content: "#hud{display:none!important}" }); await pop0.waitForTimeout(500);
+    const png0 = (await pop0.screenshot()).toString("base64");
+    const rb = await page.evaluate(async (b64) => {
+      const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
+      const c = Object.assign(document.createElement("canvas"), { width: img.width >> 1, height: img.height >> 1 }), g = c.getContext("2d");
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const d = g.getImageData(0, 0, c.width, c.height).data, o = { Lr: 0, Lb: 0, Rr: 0, Rb: 0 };
+      for (let i = 0; i < d.length; i += 4) { const left = (i / 4) % c.width < c.width / 2, red = d[i] > 200 && d[i + 2] < 60, blue = d[i + 2] > 200 && d[i] < 60;
+        if (red) o[left ? "Lr" : "Rr"]++; if (blue) o[left ? "Lb" : "Rb"]++; }
+      return o;
+    }, png0);
+    assert.ok(rb.Lr > 50 && rb.Lb < 5 && rb.Rb > 50 && rb.Rr < 5, "rojo solo en P1 y azul solo en P2 " + JSON.stringify(rb));
+  } finally { await pop0.close().catch(() => {}); await page.bringToFront(); }
+  // Identificar pantallas: el patrón se quita solo (antes se quedaba y tapaba el contenido).
+  await page.evaluate(() => window.__lumamap.actions.identifyScreens(0.3));
+  assert.equal(await page.evaluate(() => window.__lumamap.S.pattern), "grid");
+  await page.waitForFunction(() => !window.__lumamap.S.pattern, null, { timeout: 5000 });
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.openTab("output"); });
+  await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).locator("summary").click();
   // Una sola superficie blanca a la vista.
   const sid = await page.evaluate(() => { const a = window.__lumamap, P = a.S.project, s = P.surfaces[0];
     window.__mosHidden = P.surfaces.filter(x => x.id !== s.id && !x.hidden).map(x => x.id);
@@ -2806,7 +2844,10 @@ await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un v
     await popup.close().catch(() => {}); await page.bringToFront();
     await page.evaluate((id) => { const a = window.__lumamap, P = a.S.project; a.actions.setScreenCfg(2, { on: true }); a.actions.setScreen(id, 0);
       for (const x of P.surfaces) if ((window.__mosHidden || []).includes(x.id)) x.hidden = false;
-      a.edit(() => { P.settings.output.mosaic = ""; }); a.openTab(null); }, sid);
+      // Deja el proyecto como estaba: sin las superficies P2… creadas y con las pantallas de antes.
+      const before = new Map(window.__mosBefore || []);
+      a.edit(() => { P.settings.output.mosaic = ""; if (window.__mosBefore) { P.surfaces = P.surfaces.filter(x => before.has(x.id)); for (const x of P.surfaces) x.screen = before.get(x.id); } });
+      a.actions.setViewScreen(0); a.select(P.surfaces[0]?.id || null); a.openTab(null); }, sid);
   }
 });
 await test("Videos HAP: un .mov Hap Q se importa sin convertir, se ve igual que en ffmpeg (tarjeta y procesador) y se reproduce y salta", async () => {

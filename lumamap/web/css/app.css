@@ -49,6 +49,12 @@ small{color:var(--dim);font-size:12px;}
 #modebar .btn{min-height:38px;}
 #selbar{position:absolute;top:10px;left:10px;display:none;gap:4px;background:#000b;border:1px solid var(--line);border-radius:14px;padding:4px;backdrop-filter:blur(6px);z-index:2;}
 #selbar.show{display:flex;}
+#scrbar{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:none;gap:4px;align-items:center;background:#000b;border:1px solid var(--line);border-radius:14px;padding:4px 6px;backdrop-filter:blur(6px);z-index:2;font-size:13px;}
+#scrbar.show{display:flex;}
+#scrbar span{color:var(--muted,#9aa);padding:0 4px;}
+#scrbar button{min-width:38px;height:32px;border-radius:9px;border:1px solid var(--line);background:#ffffff10;color:inherit;font-weight:700;cursor:pointer;}
+#scrbar button.on{background:var(--accent,#00e5ff);color:#000;border-color:transparent;}
+@media (max-width:760px){ #scrbar{top:auto;bottom:10px;left:auto;right:10px;transform:none;padding:3px;} #scrbar span{display:none;} #scrbar button{min-width:34px;height:34px;} }
 #selbar .btn.icon{width:42px;height:42px;}
 #nudge{position:absolute;right:10px;bottom:10px;display:none;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px);gap:4px;z-index:2;}
 #nudge.show{display:grid;}
@@ -243,7 +249,7 @@ body.projecting #notices,body.perfmode #notices{display:none;}
 kbd{background:var(--bg4);border-radius:5px;padding:1px 6px;font-size:12px;}
 
 /* ---------- modo proyección a pantalla completa ---------- */
-body.projecting #top, body.projecting #dock, body.projecting #panel, body.projecting #selbar, body.projecting #nudge,
+body.projecting #top, body.projecting #dock, body.projecting #panel, body.projecting #selbar, body.projecting #scrbar, body.projecting #nudge,
 body.projecting #viewbar, body.projecting #modebar, body.projecting #empty{display:none !important;}
 body.projecting #stage{background:#000;}
 body.projecting #frame{box-shadow:none;}

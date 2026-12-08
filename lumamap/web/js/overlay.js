@@ -44,10 +44,11 @@ export function drawPattern(ctx, name, W, H) {
  * Guías de alineación: contorno de cada superficie y puntos de la seleccionada.
  * view = {sx, sy, tx, ty}; scale = tamaño de punto en px del canvas.
  */
-export function drawGuides(ctx, project, view, { selectedId = null, pointIdx = -1, scale = 1, showAll = true, edges = true, edgeActive = null, rot = null, rotActive = null } = {}) {
+export function drawGuides(ctx, project, view, { selectedId = null, pointIdx = -1, scale = 1, showAll = true, edges = true, edgeActive = null, rot = null, rotActive = null, screen = 0 } = {}) {
   const X = (p) => p.x * view.sx + view.tx, Y = (p) => p.y * view.sy + view.ty;
   for (const s of project.surfaces) {
     if (s.hidden) continue;
+    if (screen && s.screen && s.screen !== screen) continue;   // sale por otra pantalla
     const sel = s.id === selectedId;
     if (!sel && !showAll) continue;
     const out = surfaceOutline(s);
