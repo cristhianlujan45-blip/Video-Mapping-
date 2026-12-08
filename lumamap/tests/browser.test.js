@@ -2764,6 +2764,8 @@ await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un v
   popup.on("pageerror", e => errors.push("mosaico: " + e.message));
   // Píxeles claros en la mitad izquierda (P1) y derecha (P2) de lo que se ve de verdad.
   const halves = async () => {
+    // (el HUD «LumaMap · Salida» está centrado arriba y en un equipo lento sigue visible: no cuenta)
+    await popup.addStyleTag({ content: "#hud{display:none!important}" });
     await popup.waitForTimeout(400);
     const png = (await popup.screenshot()).toString("base64");
     return page.evaluate(async (b64) => {
