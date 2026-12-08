@@ -210,7 +210,14 @@ jobs:
   mac:
     runs-on: macos-latest
     timeout-minutes: 30
+    # «ran» = el Mac tuvo máquina y empezó. Sin ella GitHub da el trabajo por fallido o cancelado
+    # («not acquired»), y eso no debe frenar la publicación de Windows y Android.
+    outputs:
+      ran: ${{ steps.ran.outputs.ran }}
     steps:
+      - id: ran
+        run: echo "ran=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -255,12 +262,13 @@ jobs:
 
   publish:
     # Windows, Android y todas las pruebas tienen que pasar. El Mac también, salvo cuando GitHub no
-    # llega a darle una máquina (trabajo cancelado sin empezar): entonces se publica lo demás y se
-    # dejan los .dmg anteriores (que sí pasaron sus pruebas). Un fallo real del Mac sigue bloqueando.
+    # llega a darle una máquina (no empezó: «ran» vacío, sea cual sea el resultado que GitHub le ponga):
+    # entonces se publica lo demás y se dejan los .dmg anteriores (que sí pasaron sus pruebas).
+    # Un fallo real del Mac (empezó y falló) sigue bloqueando.
     if: >-
       always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       needs.build.result == 'success' && needs.windows.result == 'success' && needs.e2e.result == 'success' &&
-      (needs.mac.result == 'success' || needs.mac.result == 'cancelled')
+      (needs.mac.result == 'success' || needs.mac.outputs.ran != 'true')
     needs: [build, windows, mac, e2e]
     runs-on: ubuntu-latest
     permissions:

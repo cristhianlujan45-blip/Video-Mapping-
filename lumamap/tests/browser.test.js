@@ -2621,15 +2621,21 @@ await test("novedades: tras actualizar salen solas con la versión, y cada «Abr
     assert.match(await dlg.textContent(), /Tienes LumaMap/);
     for (const t of ["Editor de redes de nodos", "Señales en vivo", "Mi panel", "Línea de tiempo del show", "Exportar el show a video", "Calibrar el proyector con la cámara"]) assert.ok(await dlg.locator(".newsitem", { hasText: t }).count(), t);
     // Señales: lleva a la pestaña Audio y a su sección, resaltada.
+    // (el resaltado dura 2,2 s: en una CI lenta se puede perder entre dos sondeos, así que se anota
+    // cada sección que se resalta y se mira la lista)
+    const watchFlash = () => g.evaluate(() => { window.__flashed = []; new MutationObserver((ms) => { for (const m of ms) if (m.target.classList?.contains("flash")) window.__flashed.push(m.target.querySelector("h3, summary")?.textContent || ""); })
+      .observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] }); });
+    await watchFlash();
     await dlg.locator(".newsitem", { hasText: "Señales en vivo" }).getByRole("button", { name: "Abrir" }).click();
-    await g.waitForFunction(() => window.__lumamap.S.tab === "audio" && /Señales en vivo/.test(document.querySelector("#panelBody .sec.flash h3")?.textContent || ""), null, { timeout: 10000 });
+    await g.waitForFunction(() => window.__lumamap.S.tab === "audio" && window.__flashed.some(t => /Señales en vivo/.test(t)), null, { timeout: 10000 });
     // Ya vistas: al recargar no salen otra vez; se abren desde ☰ o con el botón de arriba.
     await g.reload(); await g.waitForFunction(() => window.__lumamap?.S?.project, null, { timeout: 30000 });
     await g.waitForTimeout(3500);
     assert.equal(await g.locator("#modal.show h2", { hasText: "Novedades" }).count(), 0, "no se repiten");
     await g.locator('#top [data-act="news"]').click();
+    await watchFlash();
     await dlg.locator(".newsitem", { hasText: "Línea de tiempo del show" }).getByRole("button", { name: "Abrir" }).click();
-    await g.waitForFunction(() => window.__lumamap.S.tab === "scenes" && /Línea de tiempo/.test(document.querySelector("#panelBody .sec.flash h3")?.textContent || ""), null, { timeout: 10000 });
+    await g.waitForFunction(() => window.__lumamap.S.tab === "scenes" && window.__flashed.some(t => /Línea de tiempo/.test(t)), null, { timeout: 10000 });
     await g.locator('#top [data-act="news"]').click();
     await dlg.locator(".newsitem", { hasText: "Exportar el show a video" }).getByRole("button", { name: "Abrir" }).click();
     await dlg.locator("h2", { hasText: "Exportar el show a video" }).waitFor({ timeout: 10000 });
