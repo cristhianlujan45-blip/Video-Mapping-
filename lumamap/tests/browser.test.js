@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -3414,6 +3414,32 @@ await test("Diseño lujoso: temas de color en el menú (se recuerdan), cabecera 
   const nums = (await page.locator("#panelBody > div > .sec > h3").allTextContents()).map(t => parseInt(t)).filter(n => n);
   assert.deepEqual(nums, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   await page.evaluate(() => window.__lumamap.openTab(null));
+});
+
+await test("Objetos 3D: en Crear se pone una pirámide (o casa, cilindro…) con sus caras en un grupo, y en Ajustes una paleta cambia los colores de todas", async () => {
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); if (a.S.tab !== "add") a.openTab("add"); });
+  const sec = page.locator("#panelBody .sec", { hasText: "Objetos 3D" });
+  await sec.waitFor();
+  assert.ok(await sec.locator(".tile").count() >= 9);
+  const before = await page.evaluate(() => window.__lumamap.S.project.surfaces.length);
+  await sec.locator(".tile", { hasText: "Pirámide" }).click();
+  const info = await page.evaluate(() => { const a = window.__lumamap, P = a.S.project, g = P.groups.at(-1);
+    return { n: P.surfaces.length, g: g.name, obj: g.obj, faces: P.surfaces.filter(s => s.group === g.id).length, gid: g.id }; });
+  assert.equal(info.n - before, 2); assert.equal(info.obj, "pyramid"); assert.equal(info.faces, 2);
+  await page.evaluate(() => window.__lumamap.openTab(null));   // diseño grande: Ajustes
+  const box = page.locator("#panelBody .objcolors");
+  await box.waitFor();
+  await box.locator('.objpal[data-pal="hielo"]').click();
+  await page.waitForFunction((gid) => { const a = window.__lumamap, P = a.S.project, sc = P.scenes.find(x => x.id === P.sceneId);
+    return P.surfaces.filter(s => s.group === gid).every(s => ["#3aa0ff", "#7f9cff"].includes(sc.looks[s.id].source.color)); }, info.gid);
+  await page.locator("#panelBody .objcolors .seg button", { hasText: "Liso con sombras" }).click();
+  assert.ok(await page.evaluate((gid) => { const P = window.__lumamap.S.project, sc = P.scenes.find(x => x.id === P.sceneId);
+    return P.surfaces.filter(s => s.group === gid).every(s => sc.looks[s.id].source.type === "color"); }, info.gid));
+  assert.ok(await page.locator('#panelBody .objpal.on[data-pal="hielo"]').count());
+  // Deshacer quita el objeto entero de una vez.
+  const faces = await page.evaluate((gid) => { const a = window.__lumamap, out = []; for (let i = 0; i < 4; i++) { a.actions.undo(); out.push(a.S.project.surfaces.filter(s => s.group === gid).length); } return out; }, info.gid);
+  assert.ok(faces.every(n => n === 0 || n === 2), "las dos caras se van juntas: " + faces);
+  assert.equal(faces.at(-1), 0, "deshacer quita el objeto: " + faces);
 });
 
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));

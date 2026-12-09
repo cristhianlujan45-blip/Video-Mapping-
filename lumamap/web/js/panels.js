@@ -3,6 +3,7 @@
 // (estado + acciones de editor.js) y devuelve un nodo DOM.
 import * as Updater from "./updater.js";
 import { THEMES, getTheme, applyTheme } from "./theme.js";
+import { OBJECTS_3D, OBJECT_KEYS, OBJ_PALETTES, OBJ_STYLES, objectIcon } from "./objects3d.js";
 import {
   GENERATORS, ANIM_LIBRARY, ANIM_CATEGORIES, catLabel, FX_LIBRARY, FX_CATEGORIES, fxCatLabel, COLORMAPS, RECORD_QUALITIES, BLEND_MODES, BORDER_ANIMS, AUDIO_TARGETS, AUDIO_BANDS,
   DRAW_TOOLS, DRAW_ANIMS, SHAPES, SHAPE_KEYS, shapeIcon, DEFAULT_FX, lookOf, SCREEN_FX, SENSOR_ACTIONS, sensorThreshold, MOSAIC_LAYOUTS, mosaicGrid,
@@ -119,6 +120,9 @@ const add = {
           else A.addShape(id);
         } })),
       framesSection(app),
+      section("Objetos 3D",
+        hint("Ya armados con sus caras. Ponlo, lleva sus puntos amarillos a las esquinas del objeto real y cambia los colores de todo de un toque."),
+        tiles(OBJECT_KEYS.map(k => ({ id: k, label: OBJECTS_3D[k].name, img: objectIcon(k), desc: OBJECTS_3D[k].desc })), { cols: 4, onPick: (id) => A.addObject3D(id) })),
       section("Conjuntos",
         tiles([
           { id: "cube", label: "Cubo 3D", ic: "cube" },
@@ -699,6 +703,7 @@ const content = {
     const wrap = h("div", {},
       screenPicker(app),
       s.face3d ? hint("Cara de un objeto 3D: su contenido se ve en la ventana 3D y en lo que proyecta cada proyector.") : null,
+      (() => { const g = s.group && app.S.project.groups?.find(x => x.id === s.group); return g?.obj && !app.bigLayout?.() ? objColors(app, g) : null; })(),
       tiles(types.map(t => ({ ...t })), { value: src.type === "shader" ? (camBinding(src) ? (camBinding(src).kind === "media" ? "media" : "camera") : "gen") : src.type, cols: 4, onPick: (id) => {
         if (id === "media" && !app.S.project.media.length) return A.importMedia("selected");
         if (id === "projector3d") return A.setSource({ type: id, projectorId: src.projectorId || projs[0].id });
@@ -1620,6 +1625,20 @@ export function showHelp(app) {
   return dialog({ title: "Ayuda", content: c, wide: true });
 }
 
+/** Colores de todas las caras de un objeto 3D (o de cualquier grupo) de un toque. */
+function objColors(app, g) {
+  const A = app.actions;
+  const pal = g.palette || "", sty = g.style || "anim";
+  return h("section", { class: "sec objcolors" }, h("h3", {}, g.obj ? `Colores de todo el objeto «${g.name}»` : `Colores de todo el grupo «${g.name}»`),
+    hint("Toca una paleta: cambian todas sus caras a la vez (cada cara con su luz: arriba más clara, los lados más oscuros). Los videos o cámaras que pusiste a mano no se tocan."),
+    h("div", { class: "objpals" }, ...OBJ_PALETTES.map(p => h("button", { class: `objpal ${pal === p.id ? "on" : ""}`, "data-pal": p.id, title: p.name,
+      onclick: () => { A.recolorObject(g.id, { palette: p.id }); } },
+      h("span", { class: "objsw" }, h("i", { style: { background: p.top[0] } }), h("i", { style: { background: p.left[0] } }), h("i", { style: { background: p.right[0] } })),
+      h("small", {}, p.name)))),
+    h("div", { class: "lbl" }, "Relleno de las caras"),
+    segmented({ options: OBJ_STYLES, value: sty, small: true, onChange: (v) => A.recolorObject(g.id, { style: v, palette: g.palette || "neon" }) }));
+}
+
 /* ------------------------------------------------ Ajustes (panel fijo de la derecha, diseño grande) */
 const inspect = {
   title: (app) => app.surf() ? `Ajustes · ${app.surf().name}` : "Ajustes",
@@ -1642,6 +1661,7 @@ const inspect = {
         btn({ label: "Qué se ve", title: "Cambiar el video, la foto o la animación", ic: "content", kind: "primary", onClick: () => app.openTab("content") }),
         btn({ label: "Efectos", ic: "fx", onClick: () => app.openTab("fx") }),
         btn({ label: "Forma", ic: "shape", onClick: () => app.openTab("shape") })),
+      g?.obj ? objColors(app, g) : null,
       section("Cómo se ve",
         slider({ label: "Se ve (transparencia)", min: 0, max: 1, value: look.opacity, def: 1, fmt: pct, onInput: (v) => app.edit(() => { look.opacity = v; }), param: `surf/${s.id}/opacity` }),
         h("div", { class: "lbl" }, "Mezcla con lo de abajo"),
@@ -1655,6 +1675,7 @@ const inspect = {
       sizeSection(app),
       frameSection(app),
       stackSection(app),
+      g && !g.obj ? objColors(app, g) : null,
       g ? section(`🔗 Grupo «${g.name}»`, hint("Un fader para todas las superficies del grupo."),
         slider({ label: "Fader del grupo", min: 0, max: 1, value: g.opacity, def: 1, fmt: pct, onInput: (v) => A.setGroup(g.id, { opacity: v }) }),
         btn({ label: "Desagrupar", kind: "small", onClick: () => A.ungroup(g.id) })) : null);

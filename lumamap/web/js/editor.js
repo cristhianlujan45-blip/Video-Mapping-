@@ -4,6 +4,7 @@
 import { applyTheme } from "./theme.js";
 applyTheme();
 import * as M from "./model.js";
+import * as Obj3D from "./objects3d.js";
 import * as Store from "./store.js";
 import { TrackEngine } from "./tracks.js";
 import * as Vis from "./visuals.js";
@@ -491,6 +492,28 @@ A.startShape = (kind) => {
   setMode("shape");
 };
 
+/** Objeto 3D listo (cubo, pirámide, casa…): sus caras en un grupo para cambiar los colores de todo a la vez. */
+A.addObject3D = (kind, opts = {}) => {
+  const before = S.project.surfaces.length;
+  const used = new Set((S.project.groups || []).map(g => g.name));
+  const base = (Obj3D.OBJECTS_3D[kind] || Obj3D.OBJECTS_3D.cube).name;
+  let name = base, i = 2; while (used.has(name)) name = `${base} ${i++}`;
+  const { group, surfaces } = Obj3D.addObject3D(S.project, kind, { ...opts, name });
+  for (const sf of surfaces) {
+    sf.name = S.project.surfaces.slice(0, before).some(x => x.name === sf.name) ? uniqueName(`${sf.name} (${name})`) : sf.name;
+    if (S.viewScreen && !sf.screen) sf.screen = S.viewScreen;
+  }
+  select(surfaces[0].id);
+  changed({ panel: true }); commit();
+  toast(`«${name}» añadido: cambia sus colores en Ajustes → «Colores de todo el objeto»`);
+  return group;
+};
+/** Paleta y/o estilo para todas las caras de un objeto 3D (o de cualquier grupo). */
+A.recolorObject = (gid, patch) => {
+  const n = Obj3D.recolorGroup(S.project, gid, patch);
+  if (n) { changed({ panel: true }); commit(); }
+  return n;
+};
 A.addTemplate = (key) => {
   const t = M.TEMPLATES[key].build();
   for (const s of t.surfaces) {
@@ -1645,6 +1668,8 @@ const START_GROUPS = [
     { id: "cube", label: "Cubo 3D", ic: "cube", desc: "Tres caras de una caja (arriba, izquierda, derecha)" },
     { id: "facade", label: "Fachada", ic: "building", desc: "Ventanas y paredes de un edificio" },
     { id: "stage", label: "Escenario", ic: "stage", desc: "Fondo y laterales de un escenario" }]],
+  ["Formas 3D", "Objetos ya armados: solo ajusta sus esquinas al objeto real y cambia los colores.",
+    Obj3D.OBJECT_KEYS.filter(k => k !== "cube").map(k => ({ id: "obj:" + k, label: Obj3D.OBJECTS_3D[k].name, img: Obj3D.objectIcon(k), desc: Obj3D.OBJECTS_3D[k].desc }))],
   ["Especiales", "Varias pantallas y efectos de sala.", [
     { id: "mosaic", label: "Varias pantallas", ic: "grid", desc: "Un HDMI con algo distinto en cada pantalla (mosaico)" },
     { id: "holo", label: "Holograma", ic: "body", desc: "Asistente para holograma con tela o pirámide" }]],
@@ -1703,7 +1728,9 @@ async function startFrom(pick) {
   if (pick.import) return A.importProject();
   const tpl = pick.learn ? "blank" : pick.tpl;
   if (!(await keepCurrent())) return;
+  const objKind = String(tpl || "").startsWith("obj:") ? tpl.slice(4) : null;
   const doc = M.TEMPLATES[M.TEMPLATES[tpl] ? tpl : "blank"].build();
+  if (objKind) { Obj3D.addObject3D(doc, objKind); doc.name = Obj3D.OBJECTS_3D[objKind]?.name || doc.name; }
   doc.name = pick.name || doc.name;
   setProject(doc);
   toast(`Proyecto «${S.project.name}» creado`);

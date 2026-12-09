@@ -598,4 +598,38 @@ await test("mesa: el clip recuerda sus efectos, cómo se reproduce, velocidad y 
   assert.equal(n.settings.screens[1].strobe, 2); assert.equal(n.settings.screens[1].strobeKeep, undefined);
 });
 
+await test("objetos 3D: 8 formas listas con sus caras dentro de la salida, en un grupo; un toque cambia los colores de todas", async () => {
+  const O = await import("../web/js/objects3d.js");
+  assert.ok(O.OBJECT_KEYS.length >= 8);
+  for (const k of O.OBJECT_KEYS) {
+    const p = M.createProject("o");
+    const { group, surfaces } = O.addObject3D(p, k, { palette: "oro" });
+    assert.ok(surfaces.length >= 2, k);
+    assert.equal(group.obj, k);
+    for (const s of surfaces) {
+      assert.equal(s.group, group.id);
+      assert.ok(["top", "left", "right"].includes(s.role));
+      for (const q of s.points) assert.ok(q.x >= 0 && q.x <= 1920 && q.y >= 0 && q.y <= 1080, `${k}: ${s.name} dentro`);
+    }
+    assert.ok(O.objectIcon(k).startsWith("data:image/svg+xml"));
+    // Se guarda y se vuelve a abrir igual.
+    const n = M.normalizeProject(JSON.parse(JSON.stringify(p)));
+    assert.equal(n.groups[0].obj, k); assert.equal(n.groups[0].palette, "oro");
+    assert.equal(n.surfaces.filter(s => s.group === group.id).length, surfaces.length);
+  }
+  // Recolorear: cambia todas las caras; un video puesto a mano se queda.
+  const p = M.createProject("c");
+  const { group, surfaces } = O.addObject3D(p, "cube");
+  const look = (s) => p.scenes[0].looks[s.id];
+  look(surfaces[2]).source = { type: "media", mediaId: "m1" };
+  const top = surfaces.find(s => s.role === "top");
+  assert.equal(look(top).source.gen, "rings");
+  assert.equal(O.recolorGroup(p, group.id, { palette: "fuego" }), 2);
+  assert.equal(look(top).source.color, "#ffd23f"); assert.equal(look(top).source.gen, "rings");
+  assert.equal(look(surfaces[2]).source.type, "media");
+  O.recolorGroup(p, group.id, { style: "solid" });
+  assert.deepEqual(look(top).source.type, "color"); assert.equal(look(top).source.color, "#ffd23f");
+  assert.equal(p.groups[0].style, "solid"); assert.equal(p.groups[0].palette, "fuego");
+});
+
 report();

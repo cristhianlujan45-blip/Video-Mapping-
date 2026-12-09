@@ -1264,7 +1264,9 @@ export function normalizeProject(json) {
   }
   // Grupos de capas (como en Resolume): un fader para varias superficies a la vez.
   json.groups = (Array.isArray(json.groups) ? json.groups : []).filter(g => g && g.id)
-    .map(g => ({ id: String(g.id), name: String(g.name || "Grupo"), opacity: clamp01(g.opacity ?? 1), hidden: !!g.hidden }));
+    .map(g => ({ id: String(g.id), name: String(g.name || "Grupo"), opacity: clamp01(g.opacity ?? 1), hidden: !!g.hidden,
+      ...(g.obj ? { obj: String(g.obj) } : {}), ...(g.palette ? { palette: String(g.palette) } : {}), ...(["anim", "solid", "gradient"].includes(g.style) ? { style: g.style } : {}) }));
+  for (const s of json.surfaces) if (s.role != null && !["top", "left", "right"].includes(s.role)) delete s.role;
   const gids = new Set(json.groups.map(g => g.id));
   for (const s of json.surfaces) if (s.group && !gids.has(s.group)) delete s.group;
   // Líneas: solo una malla de 4 esquinas; grosor en píxeles de la salida.

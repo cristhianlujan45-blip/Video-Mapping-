@@ -7,7 +7,7 @@ import { h, btn, dialog, closeDialog, hint, toast } from "./ui.js";
 import { openExport } from "./panels-export.js";
 
 /** Cambia cuando hay novedades nuevas que enseñar. */
-export const NEWS_REV = "2026-12-09-g";
+export const NEWS_REV = "2026-12-09-h";
 const SEEN_KEY = "lumamap:newsSeen";
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 // ¿Ya se había usado LumaMap en este equipo? Se mira al cargar, antes de que la app guarde nada.
@@ -33,6 +33,7 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["🧊 Formas 3D listas", "Además del cubo: caja alargada, torre, cubos apilados, escalera, casa, pirámide, prisma hexagonal y cilindro, ya armados con sus caras (Crear → «Objetos 3D», o al empezar un proyecto). Lleva sus puntos a las esquinas del objeto real y, en Ajustes → «Colores de todo el objeto», toca una paleta (Neón, Oro, Fuego, Hielo, Bosque, Atardecer, Blanco) y elige Animado, Liso con sombras o Degradado.", () => goToSection(app, "add", "Objetos 3D")],
       ["🎨 Diseño nuevo y temas de color", "Interfaz renovada: tonos ónix con oro champán, botones y secciones más claros, cabecera agrupada (Aprender · Herramientas · Edición) y barra lateral por grupos (Crear · Show · Más). En ☰ → «5 · Apariencia» eliges el tema: Champán, Zafiro, Esmeralda o Neón (el de antes). No cambia lo que se proyecta.", () => goToSection(app, "menu", "Apariencia")],
       ["📌 Cada clip recuerda cómo era", "En los ajustes de una capa, «📌 Guardar en la mesa» (o en la mesa, «Lo que se ve ahora»): guarda el contenido con sus efectos y, si es video, su tramo, si va en bucle, una vez o ida y vuelta, al ritmo y la velocidad. Al lanzar la casilla vuelve exactamente igual.", null],
       ["⬛ Toda la salida a mano", "En la franja de capas: brillo general, «Apagón» con fundido (y vuelve), «⚡ Estrobo» mientras lo mantienes pulsado y un color para todas las pantallas a la vez (blanco y negro, invertir, sepia…). Y en los ajustes de un video, «Cómo se reproduce» sin cambiar de pestaña.", null],
