@@ -2952,7 +2952,10 @@ await test("Cámaras: buscar USB, conectar el móvil y una cámara Wi-Fi / IP po
     await page.waitForFunction((u) => window.__lumamap.lookSel()?.source.camId === "ip:" + u, url, { timeout: 15000 });
     // La imagen roja de la cámara llega a la superficie (en la vista previa del editor).
     await page.waitForFunction(() => { const a = window.__lumamap; return !!a.lookSel() && document.querySelector("#panelBody .campick select")?.selectedOptions[0]?.textContent.includes("Cámara del escenario"); }, null, { timeout: 15000 });
-    const got = await page.evaluate(async (u) => { const S = await import("./js/sources.js"); const c = await S.getCamera("ip:" + u); return { w: c.el.naturalWidth, ip: !!c.ip }; }, url);
+    // (el primer fotograma del MJPEG puede tardar en un equipo lento: hasta 5 s)
+    const got = await page.evaluate(async (u) => { const S = await import("./js/sources.js"); const c = await S.getCamera("ip:" + u);
+      for (let i = 0; i < 50 && !c.el.naturalWidth; i++) await new Promise(r => setTimeout(r, 100));
+      return { w: c.el.naturalWidth, ip: !!c.ip }; }, url);
     assert.deepEqual(got, { w: 64, ip: true });
   } finally {
     cam.close();
