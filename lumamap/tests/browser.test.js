@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Diseño tipo Resolume|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Diseño tipo Resolume|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -3280,6 +3280,76 @@ await test("Diseño tipo Resolume: ajustes fijos a la derecha, franja de capas c
   await g.locator("button", { hasText: "Desagrupar" }).click();
   assert.equal(await page.evaluate(() => window.__lumamap.S.project.groups.length), 0);
   await page.evaluate(() => { const D = window.__lumamap.S.project.settings.deck; D.cells = {}; D.fade = 0.5; });
+});
+
+await test("Marcos y líneas: ventana con divisiones se dibuja (cruz blanca, cristales vacíos), línea con extremos y grosor, asa «⤡» agranda sin deformar, Alt+rueda y botones", async () => {
+  // Dibujo: una ventana 2×2 de 200×200 en un lienzo; el centro (cruz) es blanco, el centro de un cristal no.
+  const px = await page.evaluate(async () => {
+    const { Renderer } = await import("./js/renderer.js"), M = await import("./js/model.js");
+    const W = 200, H = 200, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const R = new Renderer(c, { preserve: true }), gl = R.gl;
+    const s = { id: "fr1", type: "quad", cols: 2, rows: 2, points: [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: 0, y: H }, { x: W, y: H }], mask: null };
+    const look = M.createLook({ type: "none" }); Object.assign(look.fx, M.FRAMES.window.fx, { border: 0.1 });
+    R.begin([0, 0, 0, 1]); R.drawSurface(s, look, { view: { sx: 1, sy: 1, tx: 0, ty: 0 }, time: 1, alpha: 1, tex: null, levels: null, master: 1 });
+    const at = (x, y) => { const p = new Uint8Array(4); gl.readPixels(x, H - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); return p[0] + p[1] + p[2]; };
+    const out = { cross: at(100, 100), vbar: at(100, 30), pane: at(50, 50), edge: at(3, 120), err: gl.getError() };
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return out;
+  });
+  assert.ok(px.cross > 600 && px.vbar > 600 && px.edge > 600, "cruz y borde blancos " + JSON.stringify(px));
+  assert.ok(px.pane < 60, "el cristal queda vacío " + JSON.stringify(px));
+  assert.equal(px.err, 0);
+  // En la app: Crear → Marcos y líneas
+  await page.evaluate(() => { const a = window.__lumamap; a.setProject(JSON.parse(JSON.stringify(a.templates.blank.build()))); if (a.S.tab !== "add") a.openTab("add"); });
+  await page.locator("#panelBody .sec", { hasText: "Marcos y líneas" }).locator("button.tile", { hasText: "Ventana" }).click();
+  const win = await page.evaluate(() => { const a = window.__lumamap; return { fx: a.lookSel().fx, src: a.lookSel().source.type }; });
+  assert.equal(win.src, "none"); assert.equal(win.fx.frameCols, 2); assert.ok(win.fx.border > 0);
+  await page.evaluate(() => window.__lumamap.openTab(null));
+  if (await page.evaluate(() => window.__lumamap.bigLayout())) {
+    const sec = page.locator("#panelBody .sec", { hasText: "Marco" }).filter({ hasText: "Divisiones a lo ancho" });
+    await sec.waitFor({ state: "visible" });
+  }
+  await page.evaluate(() => window.__lumamap.openTab("shape"));
+  await page.locator("#panelBody .stepper", { hasText: "Divisiones a lo ancho" }).locator("button").last().click();
+  assert.equal(await page.evaluate(() => window.__lumamap.lookSel().fx.frameCols), 3);
+  // Línea: arrastrar un extremo la estira y la inclina sin cambiar su grosor; el grosor se cambia en el panel
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.actions.addFrame("line"); });
+  const L0 = await page.evaluate(() => { const a = window.__lumamap, s = a.surf(); return { w: s.lineW, ends: a.lineEnds(s), id: s.id }; });
+  const e1 = await toScreen([L0.ends[1].x, L0.ends[1].y]);
+  await page.mouse.move(e1[0], e1[1]); await page.mouse.down(); await page.mouse.move(e1[0] + 40, e1[1] + 90, { steps: 6 }); await page.mouse.up();
+  const L1 = await page.evaluate(() => { const a = window.__lumamap, s = a.surf(); const [p, q] = a.lineEnds(s); const P = s.points;
+    return { w: s.lineW, a: p, b: q, thick: Math.hypot(P[2].x - P[0].x, P[2].y - P[0].y) }; });
+  assert.ok(Math.abs(L1.a.x - L0.ends[0].x) < 0.5 && Math.abs(L1.a.y - L0.ends[0].y) < 0.5, "el otro extremo no se mueve");
+  assert.ok(L1.b.y - L0.ends[1].y > 40, "se inclinó");
+  assert.ok(Math.abs(L1.thick - L0.w) < 0.5, "mismo grosor");
+  await page.evaluate(() => window.__lumamap.actions.setLineWidth(30));
+  assert.ok(Math.abs(await page.evaluate(() => { const P = window.__lumamap.surf().points; return Math.hypot(P[2].x - P[0].x, P[2].y - P[0].y); }) - 30) < 0.5);
+  // Círculo: sin 48 puntos que se puedan coger; el asa «⤡» lo agranda sin deformar
+  await page.evaluate(() => window.__lumamap.actions.addShape("circle"));
+  const C0 = await page.evaluate(async () => { const a = window.__lumamap, s = a.surf(), { centroid, bbox } = await import("./js/math.js"); const b = bbox(s.points); return { c: centroid(s.points), w: b.w, h: b.h, sh: a.scaleHandle(s), p0: { x: s.points[6].x * 0.85 + centroid(s.points).x * 0.15, y: s.points[6].y * 0.85 + centroid(s.points).y * 0.15 } }; });
+  const p0 = await toScreen([C0.p0.x, C0.p0.y]);
+  await page.mouse.move(p0[0], p0[1]); await page.mouse.down(); const kind0 = await page.evaluate(() => window.__lumamap.dragKind()); await page.mouse.move(p0[0] + 30, p0[1] + 30, { steps: 3 }); await page.mouse.up();
+  const after0 = await page.evaluate(async () => { const { bbox } = await import("./js/math.js"); const b = bbox(window.__lumamap.surf().points); return b.w / b.h; });
+  assert.ok(Math.abs(after0 - C0.w / C0.h) < 0.01, "coger el borde no deforma el círculo: " + JSON.stringify({ after0, before: C0.w / C0.h, p0, kind0 }));
+  await page.evaluate(() => { const a = window.__lumamap; a.actions.undo?.(); });
+  const C1 = await page.evaluate(async () => { const a = window.__lumamap, s = a.surf(), { centroid, bbox } = await import("./js/math.js"); const b = bbox(s.points); return { c: centroid(s.points), w: b.w, h: b.h, sh: a.scaleHandle(s) }; });
+  const sh = await toScreen([C1.sh.x, C1.sh.y]), cc = await toScreen([C1.c.x, C1.c.y]);
+  await page.mouse.move(sh[0], sh[1]); await page.mouse.down();
+  await page.mouse.move(cc[0] + (sh[0] - cc[0]) * 1.5, cc[1] + (sh[1] - cc[1]) * 1.5, { steps: 6 }); await page.mouse.up();
+  const C2 = await page.evaluate(async () => { const { centroid, bbox } = await import("./js/math.js"), s = window.__lumamap.surf(); const b = bbox(s.points); return { c: centroid(s.points), w: b.w, h: b.h }; });
+  assert.ok(Math.abs(C2.w / C1.w - 1.5) < 0.06, "×1.5: " + (C2.w / C1.w));
+  assert.ok(Math.abs(C2.w / C2.h - C1.w / C1.h) < 0.01, "sin deformar");
+  assert.ok(Math.hypot(C2.c.x - C1.c.x, C2.c.y - C1.c.y) < 1, "mismo centro");
+  // Alt + rueda encima: más pequeño; botón «＋»: más grande
+  await page.keyboard.down("Alt"); await page.mouse.move(cc[0], cc[1]); await page.mouse.wheel(0, 200); await page.keyboard.up("Alt");
+  const w3 = await page.evaluate(async () => { const { bbox } = await import("./js/math.js"); return bbox(window.__lumamap.surf().points).w; });
+  assert.ok(w3 < C2.w * 0.95, "Alt+rueda achica");
+  await page.locator("#selbar button[title^='Más grande']").click();
+  const w4 = await page.evaluate(async () => { const { bbox } = await import("./js/math.js"); return bbox(window.__lumamap.surf().points).w; });
+  assert.ok(Math.abs(w4 / w3 - 1.1) < 0.01);
+  // Se guarda y vuelve igual (grosor de la línea, divisiones)
+  const n = await page.evaluate(async (id) => { const M = await import("./js/model.js"), a = window.__lumamap; const P = M.normalizeProject(JSON.parse(JSON.stringify(a.S.project))); return P.surfaces.find(x => x.id === id).lineW; }, L0.id);
+  assert.equal(n, 30);
 });
 
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));

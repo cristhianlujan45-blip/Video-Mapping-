@@ -570,4 +570,21 @@ await test("grupos: el fader del grupo multiplica y un grupo apagado no se ve; g
   assert.equal(n.groups[0].opacity, 0.4); assert.equal(n.groups[0].hidden, true);
 });
 
+await test("marcos y líneas: la línea mantiene el grosor al estirarla; círculos sin puntos sueltos; se guarda limpio", () => {
+  const s = M.FRAMES.line.make(500, 500, 200);
+  assert.ok(s.lineW > 0 && !M.pointsEditable(s));
+  M.rebuildLine(s, { x: 0, y: 0 }, { x: 300, y: 400 }, 20);
+  const P = s.points; assert.ok(Math.abs(Math.hypot(P[2].x - P[0].x, P[2].y - P[0].y) - 20) < 1e-9);
+  const [a, b] = M.lineEnds(s); assert.ok(Math.hypot(a.x, a.y) < 1e-9 && Math.abs(b.x - 300) < 1e-9 && Math.abs(b.y - 400) < 1e-9);
+  const circ = M.SHAPES.circle.make(0, 0, 100); assert.equal(M.pointsEditable(circ), false);
+  circ.editPoints = true; assert.equal(M.pointsEditable(circ), true);
+  assert.equal(M.pointsEditable(M.SHAPES.rect.make(0, 0, 100)), true);
+  for (const k of ["frame", "window", "neon"]) assert.ok(M.FRAMES[k].fx.border > 0 && M.FRAMES[k].source().type === "none");
+  assert.equal(M.FRAMES.window.fx.frameCols, 2);
+  const p = M.createProject("f"); p.surfaces.push({ ...M.SHAPES.circle.make(0, 0, 50), lineW: 9 }, s);
+  const n = M.normalizeProject(JSON.parse(JSON.stringify(p)));
+  assert.equal(n.surfaces.at(-2).lineW, undefined, "una línea solo puede ser de 4 esquinas"); assert.equal(n.surfaces.at(-1).lineW, 20);
+  assert.equal(M.DEFAULT_FX().frameCols, 1);
+});
+
 report();

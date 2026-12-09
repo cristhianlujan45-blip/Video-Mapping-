@@ -20,6 +20,7 @@ import { tracksSection } from "./panels-tracks.js";
 import { visualsSection } from "./panels-visuals.js";
 import { myPanelSection } from "./panels-mypanel.js";
 import { deckSection } from "./panels-deck.js";
+import { framesSection, sizeSection, frameSection } from "./panels-frame.js";
 import { stackSection, sourceThumb as stackThumb, sourceName, BLEND_EASY } from "./panels-stack.js";
 import { openPhoneCam } from "./panels-phonecam.js";
 import { openCameraConnect, revealCameras } from "./panels-cameras.js";
@@ -116,6 +117,7 @@ const add = {
           else if (id === "trace" || id === "points") A.startShape(id);
           else A.addShape(id);
         } })),
+      framesSection(app),
       section("Conjuntos",
         tiles([
           { id: "cube", label: "Cubo 3D", ic: "cube" },
@@ -1055,6 +1057,8 @@ const shape = {
     const wrap = h("div", {},
       row(btn({ label: s.name, ic: "pen", kind: "wide", title: "Renombrar", onClick: () => A.rename() })),
       shapePicker(app, { title: "🔷 Cambiar la forma", open: false }),
+      sizeSection(app),
+      frameSection(app),
       section("Ajuste",
         hint("Arrastra los puntos amarillos. Con dos dedos sobre la forma la escalas y giras. Usa la cruceta para mover el punto rojo píxel a píxel."),
         toggle({ label: "Unir esquinas que coinciden", hint: "Mueve juntas las caras de un cubo o fachada", value: S.linkCorners, onChange: (v) => { S.linkCorners = v; } }),
@@ -1639,6 +1643,8 @@ const inspect = {
         segmented({ options: BLEND_MODES.map(([v]) => [v, BLEND_EASY[v] || v]), value: look.blend, small: true, onChange: (v) => app.edit(() => { look.blend = v; }) }),
         h("div", { class: "lbl" }, "Encaje de la imagen"),
         segmented({ options: [["stretch", "Estirar"], ["cover", "Llenar"], ["contain", "Entera"]], value: look.fit, small: true, onChange: (v) => app.edit(() => { look.fit = v; }) })),
+      sizeSection(app),
+      frameSection(app),
       stackSection(app),
       g ? section(`🔗 Grupo «${g.name}»`, hint("Un fader para todas las superficies del grupo."),
         slider({ label: "Fader del grupo", min: 0, max: 1, value: g.opacity, def: 1, fmt: pct, onInput: (v) => A.setGroup(g.id, { opacity: v }) }),

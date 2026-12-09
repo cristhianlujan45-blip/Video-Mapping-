@@ -272,6 +272,10 @@ GPU muestra «no disponible» si Windows no lo expone.
   y a la salida solo van los puntos que cambian (antes se rehacía la barra de botones y se reenviaba
   el proyecto entero en cada movimiento: ~42 veces más trabajo en la página, medido en las pruebas).
   **⊡ Cuadrar** (Mayús+Q) deja una superficie torcida recta, en el mismo sitio.
+- **🖼 Marcos y líneas**: Crear → Línea, Marco, Ventana (con divisiones) o Marco neón. Grosor en
+  píxeles, color, divisiones, brillo y animación del borde. Las líneas se estiran e inclinan por sus
+  extremos (Mayús: de 15 en 15°). Para cualquier forma, el cuadrito **⤡** (o Alt + rueda, «＋/－»,
+  teclas [ y ]) agranda o achica sin deformar; los círculos se mueven enteros (sin 48 puntos sueltos).
 - **Diseño tipo Resolume (en el ordenador)**: menús a la izquierda con nombres claros (Crear, Qué se
   ve, Efectos, Forma, Orden, Escenas, En vivo, Música…), vista grande arriba, franja de **Capas** abajo
   (una fila por superficie con fader, ojo y casillas de clips; «▶ n» lanza una columna entera; «Cómo

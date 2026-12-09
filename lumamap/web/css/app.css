@@ -1355,3 +1355,4 @@ body.rlayout #layerbar{display:flex;flex-direction:column;flex:none;max-height:3
 .lbname input.lbfader::-webkit-slider-thumb{width:16px;height:16px;margin-top:-5px;border-width:2px;}
 .lbfade .seg{display:inline-flex;width:auto;}
 .lbfade .seg button{flex:none;min-width:0;}
+.sizebtns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0;}

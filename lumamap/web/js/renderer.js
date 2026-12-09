@@ -38,6 +38,7 @@ uniform float u_kal, u_wave, u_zoom, u_rot;
 uniform vec2 u_scroll;
 uniform float u_border, u_glow;
 uniform vec3 u_bcol;
+uniform vec2 u_div;
 uniform int u_banim;
 uniform float u_beat;
 uniform vec4 u_lev;           // graves, medios, agudos, número de golpe
@@ -1213,6 +1214,9 @@ void main(){
   // ---- borde animado (efectos de línea sobre el contorno) ----
   if(u_border > 0.0){
     float d = shapeDist(uv);
+    // Ventana: líneas interiores (columnas y filas) del mismo grosor que se ve el marco.
+    if(u_div.x > 1.5){ float q = uv.x*u_div.x; d = min(d, 2.0*abs(q - floor(q + 0.5))/u_div.x*u_aspect); }
+    if(u_div.y > 1.5){ float q = uv.y*u_div.y; d = min(d, 2.0*abs(q - floor(q + 0.5))/u_div.y); }
     float w = u_border;
     float core = 1.0 - smoothstep(w*0.5, w*0.5 + fwidth(d)*1.5, d);
     float glow = exp(-max(d - w*0.5, 0.0) / max(w*(0.3 + u_glow*2.0), 1e-4)) * u_glow;
@@ -1247,7 +1251,7 @@ void main(){
 
 const UNIFORMS = ["u_tex", "u_src", "u_fit", "u_contain", "u_gen", "u_c1", "u_c2", "u_gscale", "u_gtime",
   "u_aspect", "u_time", "u_alpha", "u_bri", "u_con", "u_sat", "u_hue", "u_rgb", "u_pix", "u_blur", "u_noise",
-  "u_inv", "u_mirror", "u_kal", "u_wave", "u_zoom", "u_rot", "u_scroll", "u_border", "u_glow", "u_bcol",
+  "u_inv", "u_mirror", "u_kal", "u_wave", "u_zoom", "u_rot", "u_scroll", "u_border", "u_glow", "u_bcol", "u_div",
   "u_banim", "u_beat", "u_lev", "u_d1", "u_d2", "u_c3", "u_c4", "u_c5", "u_duoA", "u_duoB", "u_key", "u_keyCol", "u_flip", "u_texel", "u_shape", "u_shapeN", "u_mask", "u_maskN", "u_maskInv", "u_maskFeather", "u_tr", "u_frame", "u_sty", "u_styCol", "u_glyph"];
 
 /** 64 caracteres en una rejilla 8×8: rampa « .,:;-=+*#%@» (0-11), 0-9 (12-21), A-Z (22-47) y símbolos. */
@@ -1628,6 +1632,7 @@ export class Renderer {
     gl.uniform1f(L.u_border, border);
     gl.uniform1f(L.u_glow, fx.borderGlow ?? 0.5);
     gl.uniform3fv(L.u_bcol, hexToRgb(fx.borderColor));
+    gl.uniform2f(L.u_div, Math.max(1, Math.min(12, fx.frameCols || 1)), Math.max(1, Math.min(12, fx.frameRows || 1)));
     gl.uniform1i(L.u_banim, BANIM[fx.borderAnim] ?? 0);
     gl.uniform1f(L.u_beat, lv.beat || 0);
     gl.uniform4f(L.u_lev, lv.bass || 0, lv.mid || 0, lv.high || 0, lv.count || 0);

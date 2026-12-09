@@ -377,6 +377,7 @@ export const DEFAULT_FX = () => ({
   zoom: 1, rotate: 0, spin: 0, scrollX: 0, scrollY: 0,
   strobe: 0,
   border: 0, borderColor: "#00e5ff", borderAnim: "none", borderGlow: 0.5,
+  frameCols: 1, frameRows: 1,   // divisiones del marco (ventana): líneas interiores
   // Distorsión
   twirl: 0, bulge: 0, ripple: 0, tile: 1, polar: false, glitch: 0, chroma: 0, crt: 0, shake: 0,
   // Color y estilo
@@ -716,6 +717,36 @@ export const SHAPES = {
   trapezoid:  unitShape("trapezoid", "Trapecio"),
   bubble:     unitShape("bubble", "Bocadillo"),
 };
+/* ---------------- Marcos y líneas («marco de pared», «marco de ventana», «línea») ---------------- */
+/** Cuatro esquinas de una línea recta de a → b con grosor w (orden de la malla 2×2: arriba-izq, arriba-der, abajo-izq, abajo-der). */
+export function lineCorners(a, b, w) {
+  const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / L * w / 2, ny = (b.x - a.x) / L * w / 2;
+  return [{ x: a.x - nx, y: a.y - ny }, { x: b.x - nx, y: b.y - ny }, { x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }];
+}
+/** Extremos (centro de los lados cortos) de una superficie línea. */
+export function lineEnds(s) {
+  const P = s.points, mid = (i, j) => ({ x: (P[i].x + P[j].x) / 2, y: (P[i].y + P[j].y) / 2 });
+  return [mid(0, 2), mid(1, 3)];
+}
+/** Vuelve a poner una línea recta entre sus extremos con el grosor guardado (tras estirarla o escalarla). */
+export function rebuildLine(s, a = lineEnds(s)[0], b = lineEnds(s)[1], w = s.lineW) {
+  s.lineW = Math.max(1, +w || 8);
+  lineCorners(a, b, s.lineW).forEach((q, i) => { s.points[i].x = q.x; s.points[i].y = q.y; });
+}
+/** Marcos y líneas listos: un toque y se ponen en la pared (luego se arrastran sus esquinas o extremos). */
+export const FRAMES = {
+  line:    { name: "Línea", make: (cx, cy, r) => { const w = Math.max(6, Math.round(r * 0.05)); const s = createQuad({ name: "Línea", corners: rectCorners(cx - r * 1.3, cy - w / 2, r * 2.6, w) }); s.lineW = w; return s; },
+             source: () => ({ type: "color", color: "#ffffff" }) },
+  frame:   { name: "Marco", make: (cx, cy, r) => createQuad({ name: "Marco", corners: rectCorners(cx - r * 1.33, cy - r, r * 2.66, r * 2) }),
+             source: () => ({ type: "none" }), fx: { border: 0.06, borderColor: "#ffffff", borderAnim: "none", borderGlow: 0 } },
+  window:  { name: "Ventana", make: (cx, cy, r) => createQuad({ name: "Ventana", corners: rectCorners(cx - r * 0.8, cy - r, r * 1.6, r * 2) }),
+             source: () => ({ type: "none" }), fx: { border: 0.06, borderColor: "#ffffff", borderAnim: "none", borderGlow: 0, frameCols: 2, frameRows: 2 } },
+  neon:    { name: "Marco neón", make: (cx, cy, r) => createQuad({ name: "Marco neón", corners: rectCorners(cx - r * 1.33, cy - r, r * 2.66, r * 2) }),
+             source: () => ({ type: "none" }), fx: { border: 0.04, borderColor: "#00e5ff", borderAnim: "chase", borderGlow: 0.8 } },
+};
+/** ¿Se dibujan y se pueden coger sus puntos uno a uno? (círculos y curvas: no, salvo «Editar puntos»; líneas: por sus extremos). */
+export const pointsEditable = (s) => !s.lineW && !(s.type === "poly" && s.points.length > 16 && !s.editPoints);
+
 /** Dibujo de una forma para su botón (SVG en una dirección data:, sale de sus propios puntos). */
 export function shapeIcon(kind) {
   const sh = SHAPES[kind]?.make(0, 0, 1);
@@ -1236,6 +1267,11 @@ export function normalizeProject(json) {
     .map(g => ({ id: String(g.id), name: String(g.name || "Grupo"), opacity: clamp01(g.opacity ?? 1), hidden: !!g.hidden }));
   const gids = new Set(json.groups.map(g => g.id));
   for (const s of json.surfaces) if (s.group && !gids.has(s.group)) delete s.group;
+  // Líneas: solo una malla de 4 esquinas; grosor en píxeles de la salida.
+  for (const s of json.surfaces) {
+    if (s.lineW != null) { if (s.type !== "quad" || s.points?.length !== 4 || !(+s.lineW > 0)) delete s.lineW; else s.lineW = Math.min(2000, +s.lineW); }
+    if (s.editPoints != null) s.editPoints = !!s.editPoints;
+  }
   return json;
 }
 const clamp01 = (v) => Math.max(0, Math.min(1, +v || 0));

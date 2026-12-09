@@ -2,6 +2,7 @@
 // Dibujo 2D sobre el render: patrones de prueba del proyector y guías de
 // alineación (contornos, puntos). Se usa en el editor y en la salida.
 import { surfaceOutline, gridCornerIdx, edgeHandles } from "./math.js";
+import { pointsEditable } from "./model.js";
 import { isGray, drawGray } from "./graycode.js";
 
 /** Distancia (px de pantalla) del asa de giro al borde superior. */
@@ -75,7 +76,7 @@ export function drawGuides(ctx, project, view, { selectedId = null, pointIdx = -
     }
     // Asas de los lados: cambian el tamaño sin girar ni deformar la perspectiva.
     if (edges && !s.locked) {
-      for (const e of edgeHandles(s)) {
+      for (const e of (s.lineW ? [] : edgeHandles(s))) {
         const x = X(e), y = Y(e), ang = Math.atan2(e.ny * view.sy, e.nx * view.sx);
         ctx.save();
         ctx.translate(x, y); ctx.rotate(ang);
@@ -107,6 +108,7 @@ export function drawGuides(ctx, project, view, { selectedId = null, pointIdx = -
         }
       }
     }
+    if (!pointsEditable(s)) continue;   // círculos y curvas: se agrandan con «⤡»; líneas: por sus extremos
     const corners = s.type === "quad" ? new Set(gridCornerIdx(s.cols, s.rows)) : null;
     s.points.forEach((p, i) => {
       const big = !corners || corners.has(i);

@@ -405,6 +405,49 @@ A.addShape = (kind, { big = false } = {}) => {
   toast(`${s.name} añadido · arrastra sus puntos`);
 };
 
+/** Escala los puntos (desde una copia) alrededor de c; las líneas cambian de largo, no de grosor. */
+function scaleInto(s, start, c, k) {
+  transformPoints(start, c, k, 0).forEach((q, i) => { s.points[i].x = q.x; s.points[i].y = q.y; });
+  if (s.lineW) { const [a, b] = M.lineEnds(s); M.rebuildLine(s, a, b); }
+}
+/** Marco, ventana, marco neón o línea, listos para poner en la pared. */
+A.addFrame = (kind) => {
+  const F = M.FRAMES[kind]; if (!F) return;
+  const c = viewCenter(), r = S.project.height * 0.22;
+  const s = F.make(c.x, c.y, r);
+  s.name = uniqueName(s.name);
+  addSurf(S.project, s, F.source());
+  if (F.fx) Object.assign(lookOfId(s.id).fx, F.fx);
+  select(s.id);
+  changed({ panel: true }); commit();
+  toast(s.lineW ? `${s.name} añadida · arrastra sus extremos; grosor en los ajustes` : `${s.name} añadido · lleva sus esquinas a las de la pared`);
+};
+/** Más grande o más pequeña (k=1.1 / 0.9); con varias elegidas, todas alrededor de su centro común. */
+A.scaleBy = (k, { soft = false } = {}) => {
+  const list = selIds().map(surf).filter(x => x && !x.locked);
+  if (!list.length || !(k > 0)) return;
+  const all = list.flatMap(x => x.points), c = list.length > 1 ? centroid(all) : centroid(list[0].points);
+  for (const s of list) scaleInto(s, s.points.map(q => ({ ...q })), c, k);
+  changed({ geom: list.length === 1 ? list[0] : null }); if (list.length > 1) changed();
+  soft ? commitSoon() : commit();
+};
+/** Gira lo elegido (una o varias, alrededor de su centro común). */
+A.rotateSel = (deg) => {
+  const list = selIds().map(surf).filter(x => x && !x.locked);
+  if (!list.length) return;
+  const c = list.length > 1 ? centroid(list.flatMap(x => x.points)) : centroid(list[0].points);
+  for (const s of list) transformPoints(s.points.map(q => ({ ...q })), c, 1, deg * Math.PI / 180).forEach((q, i) => { s.points[i].x = q.x; s.points[i].y = q.y; });
+  changed(); commit();
+};
+/** Grosor (px de la salida) y largo de una línea. */
+A.setLineWidth = (px, id = S.sel) => { const s = surf(id); if (!s?.lineW || s.locked) return; M.rebuildLine(s, undefined, undefined, Math.max(1, px)); changed({ geom: s }); commitSoon(); };
+A.setLineLength = (px, id = S.sel) => {
+  const s = surf(id); if (!s?.lineW || s.locked) return;
+  const [a, b] = M.lineEnds(s), c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, L = Math.hypot(b.x - a.x, b.y - a.y) || 1, k = Math.max(2, px) / 2 / L;
+  M.rebuildLine(s, { x: c.x + (a.x - c.x) * 2 * k, y: c.y + (a.y - c.y) * 2 * k }, { x: c.x + (b.x - c.x) * 2 * k, y: c.y + (b.y - c.y) * 2 * k });
+  changed({ geom: s }); commitSoon();
+};
+
 /**
  * Cambia la forma de la superficie elegida (círculo, corazón, estrella…) sin perder su contenido:
  * la animación, el video o la foto quedan recortados con la forma nueva, en el mismo sitio y tamaño.
@@ -2757,6 +2800,7 @@ function snapPoint(np, s, linked) {
 }
 
 function hitPoint(s, p, r) {
+  if (!M.pointsEditable(s)) return -1;
   let best = -1, bd = r;
   s.points.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = i; } });
   return best;
@@ -2781,6 +2825,11 @@ function bindStage() {
   ov.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") onUp(e); });
   ov.addEventListener("wheel", (e) => {
     e.preventDefault();
+    // Alt + rueda sobre la forma elegida: más grande o más pequeña (sin mover la vista).
+    if (e.altKey && S.mode === "edit" && !S.projecting) {
+      const s = surf(), p = toProject(e.clientX, e.clientY);
+      if (s && !s.locked && pointInPolygon(p, surfaceOutline(s))) { A.scaleBy(Math.exp(-(e.deltaY || e.deltaX) * 0.0012), { soft: true }); return; }
+    }
     zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
   }, { passive: false });
   ov.addEventListener("contextmenu", (e) => {
@@ -2885,8 +2934,10 @@ function onDown(e) {
   // Ctrl (o ⌘) + clic: añadir o quitar de la selección; si queda seleccionada, se puede arrastrar el grupo.
   const onHandle = () => s && !s.locked && !s.hidden && (hitPoint(s, p, hitRadius()) >= 0
     || (rotHandle(s) && Math.hypot(rotHandle(s).x - p.x, rotHandle(s).y - p.y) < hitRadius(22))
-    || edgeHandles(s).some(eh => Math.hypot(eh.x - p.x, eh.y - p.y) < hitRadius(22))
-    || (moveHandle(s) && Math.hypot(moveHandle(s).x - p.x, moveHandle(s).y - p.y) < hitRadius(14)));
+    || edgesOf(s).some(eh => Math.hypot(eh.x - p.x, eh.y - p.y) < hitRadius(22))
+    || (moveHandle(s) && Math.hypot(moveHandle(s).x - p.x, moveHandle(s).y - p.y) < hitRadius(14))
+    || (scaleHandle(s) && Math.hypot(scaleHandle(s).x - p.x, scaleHandle(s).y - p.y) < hitRadius(18))
+    || lineEndsOf(s).some(q => Math.hypot(q.x - p.x, q.y - p.y) < hitRadius(18)));
   if (e.pointerType === "mouse" && (e.ctrlKey || e.metaKey || (e.shiftKey && !onHandle()))) {
     const hit = hitSurface(p);
     if (hit) {
@@ -2917,6 +2968,25 @@ function onDown(e) {
       return;
     }
   }
+  // Línea: sus dos extremos se cogen y se llevan donde sea (el grosor se mantiene).
+  if (s && !s.locked && !s.hidden && s.lineW) {
+    const ends = lineEndsOf(s), k = ends.findIndex(q => Math.hypot(q.x - p.x, q.y - p.y) < hitRadius(18));
+    if (k >= 0) {
+      G = { type: "lineEnd", s, k, other: ends[1 - k], off: { x: ends[k].x - p.x, y: ends[k].y - p.y }, start: s.points.map(q => ({ ...q })) };
+      S.point = -1; haptic(); updateChrome();
+      return;
+    }
+  }
+  // Asa «⤡»: agrandar o achicar sin deformar (alrededor del centro).
+  if (s && !s.locked && !s.hidden) {
+    const sh = scaleHandle(s);
+    if (sh && Math.hypot(sh.x - p.x, sh.y - p.y) < hitRadius(18)) {
+      const c = centroid(s.points);
+      G = { type: "scale", s, c, r0: Math.max(1e-3, Math.hypot(p.x - c.x, p.y - c.y)), start: s.points.map(q => ({ ...q })), k: 1 };
+      S.point = -1; haptic(); updateChrome();
+      return;
+    }
+  }
   // Asa central «✥»: coge la superficie entera de un clic, aunque sea pequeña y las asas la tapen.
   if (s && !s.locked && !s.hidden && onViewScreen(s)) {
     const mh = moveHandle(s);
@@ -2942,7 +3012,7 @@ function onDown(e) {
   // Asas de los lados: cambiar el tamaño sin girar.
   if (s && !s.locked && !s.hidden) {
     const r = hitRadius(22);
-    const eh = edgeHandles(s).find(e => Math.hypot(e.x - p.x, e.y - p.y) < r);
+    const eh = edgesOf(s).find(e => Math.hypot(e.x - p.x, e.y - p.y) < r);
     if (eh) {
       // Esquinas de otras superficies que coinciden con los puntos que se mueven: van juntas.
       const links = [];
@@ -2986,6 +3056,23 @@ function groupMove(hit, p, e) {
   return { type: "move", s: hit, members, all: members.flatMap(m => m.start), ex: new Set(members.map(m => m.s)), p0: p, start: hit.points.map(q => ({ ...q })), moved: false, sx: e.clientX, sy: e.clientY, armed: false };
 }
 /** Asa central para mover toda la superficie (en el centro de su contorno). */
+/** Asas de los lados (las líneas no: se estiran por sus extremos y su grosor va en los ajustes). */
+const edgesOf = (s) => s.lineW ? [] : edgeHandles(s);
+/** Asa «⤡» de tamaño: esquina de abajo a la derecha, por fuera; arrastrar agranda o achica sin deformar. */
+function scaleHandle(s) {
+  if (s.face3d || s.locked) return null;
+  const v = currentView(), d = DPR(), b = bbox(surfaceOutline(s)), off = 16 * d / v.sx;
+  let x = b.x + b.w + off, y = b.y + b.h + off;
+  const c = $("#ov"), sx = x * v.sx + v.tx, sy = y * v.sy + v.ty;
+  if (sx > c.width - 20 * d || sy > c.height - 20 * d) { x = b.x + b.w - off; y = b.y + b.h - off; }
+  return { x, y };
+}
+app.scaleHandle = scaleHandle;
+app.dragKind = () => G?.type || null;   // pruebas
+app.lineRebuild = (s, a, b) => M.rebuildLine(s, a, b);
+/** Extremos de una línea (se arrastran libremente; Mayús = de 15 en 15°). */
+const lineEndsOf = (s) => (s.lineW && !s.locked ? M.lineEnds(s) : []);
+app.lineEnds = lineEndsOf;
 function moveHandle(s) {
   if (s.face3d) return null;
   const v = currentView(), b = bbox(s.points), d = DPR();
@@ -3039,8 +3126,10 @@ function hoverCursor(e) {
   if (s && !s.locked && !s.hidden) {
     if (hitPoint(s, p, hitRadius()) >= 0) what = "crosshair";
     else if (moveHandle(s) && Math.hypot(moveHandle(s).x - p.x, moveHandle(s).y - p.y) < hitRadius(14)) what = "move";
+    else if (lineEndsOf(s).some(q => Math.hypot(q.x - p.x, q.y - p.y) < hitRadius(18))) what = "crosshair";
+    else if (scaleHandle(s) && Math.hypot(scaleHandle(s).x - p.x, scaleHandle(s).y - p.y) < hitRadius(18)) what = "nwse-resize";
     else { const rh = rotHandle(s); if (rh && Math.hypot(rh.x - p.x, rh.y - p.y) < hitRadius(22)) what = "grab"; }
-    if (!what) { const eh = edgeHandles(s).find(h => Math.hypot(h.x - p.x, h.y - p.y) < hitRadius(22)); if (eh) what = Math.abs(eh.nx) > Math.abs(eh.ny) ? "ew-resize" : "ns-resize"; }
+    if (!what) { const eh = edgesOf(s).find(h => Math.hypot(h.x - p.x, h.y - p.y) < hitRadius(22)); if (eh) what = Math.abs(eh.nx) > Math.abs(eh.ny) ? "ew-resize" : "ns-resize"; }
   }
   if (!what) { const hit = hitSurface(p); what = hit ? (hit.locked ? "not-allowed" : "move") : ""; }
   if (what !== hoverWhat) { hoverWhat = what; $("#ov").style.cursor = what; }
@@ -3093,6 +3182,26 @@ function onMove(e) {
       for (const l of G.links) { l.op.x = l.x0 + pts[l.i].x - G.start[l.i].x; l.op.y = l.y0 + pts[l.i].y - G.start[l.i].y; }
       G.moved = true; G.at = { x: G.h.x + (p.x - G.p0.x), y: G.h.y + (p.y - G.p0.y) };
       changed(G.links.length ? {} : { geom: G.s });
+      break;
+    }
+    case "scale": {
+      let k = Math.hypot(p.x - G.c.x, p.y - G.c.y) / G.r0;
+      k = Math.max(0.03, Math.min(40, k));
+      if (Math.abs(k - 1) < 0.03) k = 1;                  // se engancha al tamaño de partida
+      scaleInto(G.s, G.start, G.c, k);
+      G.k = k; G.moved = true;
+      changed({ geom: G.s });
+      break;
+    }
+    case "lineEnd": {
+      let q = { x: p.x + G.off.x, y: p.y + G.off.y };
+      const o = G.other, L = Math.hypot(q.x - o.x, q.y - o.y);
+      let a = Math.atan2(q.y - o.y, q.x - o.x) * 180 / Math.PI;
+      const step = e.shiftKey ? 15 : 90, snap = Math.round(a / step) * step;
+      if (e.shiftKey || Math.abs(a - snap) < 3) { a = snap * Math.PI / 180; q = { x: o.x + Math.cos(a) * L, y: o.y + Math.sin(a) * L }; }   // recta: horizontal o vertical
+      if (L > 2) G.k ? M.rebuildLine(G.s, o, q) : M.rebuildLine(G.s, q, o);
+      G.moved = true; G.at = q;
+      changed({ geom: G.s });
       break;
     }
     case "rotate": {
@@ -3192,7 +3301,7 @@ function onUp(e) {
   }
   if (pointers.size > 0) return;
   switch (G.type) {
-    case "point": case "move": case "pinch": case "edge": case "rotate": if (G.moved) { S.dirty = true; commit(); } break;
+    case "point": case "move": case "pinch": case "edge": case "rotate": case "scale": case "lineEnd": if (G.moved) { S.dirty = true; commit(); } break;
     case "pixmap": case "fixture": if (G.moved) { commit(); renderPanel(); } break;
     case "marquee": {
       if (!G.moved) { if (!G.add && S.sel) select(null); break; }
@@ -3424,7 +3533,9 @@ function updateChrome() {
     else sb.append(btn({ label: "⬚", kind: "icon", title: "Seleccionar todas (Ctrl+A) · también: arrastra un recuadro en el vacío o Ctrl+clic", onClick: () => A.selectAll() }));
     sb.append(
       btn({ ic: "fit", kind: "icon", title: "Pantalla completa", onClick: A.fillFrame }),
-      s.type === "quad" ? btn({ label: "⊡", kind: "icon", title: "Cuadrar: deja la superficie recta (rectángulo), en el mismo sitio · Mayús+Q", onClick: A.squareUp }) : null,
+      ...(s.type === "quad" ? [btn({ label: "⊡", kind: "icon", title: "Cuadrar: deja la superficie recta (rectángulo), en el mismo sitio · Mayús+Q", onClick: A.squareUp }) ] : []),
+      btn({ label: "－", kind: "icon", title: "Más pequeña (o arrastra el cuadrito «⤡»; Alt + rueda)", onClick: () => A.scaleBy(0.9) }),
+      btn({ label: "＋", kind: "icon", title: "Más grande (o arrastra el cuadrito «⤡»; Alt + rueda)", onClick: () => A.scaleBy(1.1) }),
       btn({ ic: "rotate", kind: "icon", title: "Girar 90°", onClick: () => A.rotateBy(90) }),
       btn({ ic: "copy", kind: "icon", title: "Duplicar", onClick: A.duplicate }),
       btn({ ic: s.locked ? "lock" : "unlock", kind: "icon", title: s.locked ? "Desbloquear" : "Bloquear", onClick: () => A.toggleLock() }),
@@ -3950,6 +4061,28 @@ function drawSelectionExtras(ctx, v, d, X, Y) {
       ctx.lineTo(cx + ax * r * 0.7 + ay * r * 0.25 - ax * r * 0.25, cy + ay * r * 0.7 + ax * r * 0.25 - ay * r * 0.25);
     }
     ctx.stroke();
+  }
+  // Asa «⤡» (tamaño) y extremos de las líneas.
+  const sh = s && !s.hidden && onViewScreen(s) && ids.length <= 1 && scaleHandle(s);
+  if (sh) {
+    const x = X(sh), y = Y(sh), r = 11 * d, on = G?.type === "scale";
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - r, y - r, 2 * r, 2 * r, 4 * d) : ctx.rect(x - r, y - r, 2 * r, 2 * r);
+    ctx.fillStyle = on ? "#ff2d55" : "#ffffff"; ctx.fill(); ctx.lineWidth = 2 * d; ctx.strokeStyle = "#000"; ctx.stroke();
+    ctx.beginPath(); const a = r * 0.55;
+    ctx.moveTo(x - a, y - a); ctx.lineTo(x + a, y + a);
+    ctx.moveTo(x - a, y - a + a * 0.8); ctx.lineTo(x - a, y - a); ctx.lineTo(x - a + a * 0.8, y - a);
+    ctx.moveTo(x + a, y + a - a * 0.8); ctx.lineTo(x + a, y + a); ctx.lineTo(x + a - a * 0.8, y + a);
+    ctx.stroke();
+    if (on) {
+      const txt = Math.round(G.k * 100) + "%";
+      ctx.font = `bold ${14 * d}px system-ui, sans-serif`; ctx.textAlign = "center";
+      ctx.lineWidth = 4 * d; ctx.strokeText(txt, x, y - 18 * d); ctx.fillStyle = "#fff"; ctx.fillText(txt, x, y - 18 * d);
+    }
+  }
+  if (s && !s.hidden && onViewScreen(s)) for (const [i, q] of lineEndsOf(s).entries()) {
+    const on = G?.type === "lineEnd" && G.k === i;
+    ctx.beginPath(); ctx.arc(X(q), Y(q), 10 * d, 0, Math.PI * 2);
+    ctx.fillStyle = on ? "#ff2d55" : "#ffd60a"; ctx.fill(); ctx.lineWidth = 2 * d; ctx.strokeStyle = "#000"; ctx.stroke();
   }
   if (G?.type === "marquee" && G.moved) {
     const x0 = X(G.p0), y0 = Y(G.p0), x1 = X(G.p1), y1 = Y(G.p1);
