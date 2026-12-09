@@ -1962,6 +1962,7 @@ void main(){ float v = 0.5 + 0.5 * sin(isf_FragNormCoord.x * freq + TIME); gl_Fr
   fs.rmSync(fsFile, { force: true });
 });
 await test("VJ automático: set desde una frase, mezcla sola al tempo (clips y efectos) sin llenar el deshacer, y al parar todo vuelve", async () => {
+try {
   const before = await page.evaluate(() => { const a = window.__lumamap; a.actions.setBpm(240); a.openTab(null); a.S.liveSub = "vj"; a.openTab("live");
     return { undo: a.history.undoStack.length, fx: JSON.stringify(a.S.project.scenes.find(s => s.id === a.S.project.sceneId).looks[a.S.project.surfaces[0].id].fx) }; });
   await page.locator("#panelBody").getByRole("button", { name: /Mi set/ }).click();
@@ -1991,9 +1992,15 @@ await test("VJ automático: set desde una frase, mezcla sola al tempo (clips y e
   const mid = await page.evaluate(() => window.__lumamap.history.undoStack.length);
   assert.ok(mid - before.undo <= 2, "el deshacer no se llena de clips: " + (mid - before.undo));
   await page.locator("#panelBody").getByRole("button", { name: /Parar el VJ/ }).click();
-  const after = await page.evaluate(() => { const a = window.__lumamap, l = a.S.project.scenes.find(s => s.id === a.S.project.sceneId).looks[a.S.project.surfaces[0].id]; return { strobe: l.fx.strobe, rgb: l.fx.rgbShift, kal: l.fx.kaleido, audio: l.audio.enabled, on: a.S.vjOn }; });
+  // Al parar, cada pantalla se queda con su clip y con los efectos propios de ese clip (p. ej. «Bola de espejos»
+  // trae su caleidoscopio); lo que el VJ sumaba al compás (estroboscopio, RGB, audio) se va.
+  const after = await page.evaluate(() => { const a = window.__lumamap, l = a.S.project.scenes.find(s => s.id === a.S.project.sceneId).looks[a.S.project.surfaces[0].id];
+    const src = l.source, clip = a.S.project.settings.vj.clips.find(c => c.gen ? c.gen === src.gen : c.shaderId && c.shaderId === src.shaderId);
+    return { strobe: l.fx.strobe, rgb: l.fx.rgbShift, kal: l.fx.kaleido - (clip?.fx?.kaleido || 0), audio: l.audio.enabled, on: a.S.vjOn }; });
   assert.deepEqual(after, { strobe: 0, rgb: 0, kal: 0, audio: false, on: false });
-  await page.evaluate(() => { const a = window.__lumamap; a.actions.setBpm(120); a.S.project.settings.vj.clips = []; a.S.project.settings.vj.palette = null; a.openTab(null); });
+} finally {
+  await page.evaluate(() => { const a = window.__lumamap; if (a.S.vjOn) a.actions.vjStop(); a.actions.setBpm(120); a.S.project.settings.vj.clips = []; a.S.project.settings.vj.palette = null; a.openTab(null); });
+}
 });
 await test("como Resolume: mesa de clips (lanzar casilla y columna, al golpe y autopiloto) y «Animar al ritmo» en cualquier deslizador", async () => {
   await page.bringToFront();
