@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Salida por red|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -3135,6 +3135,31 @@ await test("Varias formas a la vez: recuadro con el ratón, Ctrl+clic y Ctrl+A; 
   const e0 = await page.evaluate(() => window.__lumamap.toClient({ x: 4, y: 4 }));
   await page.mouse.click(e0.x, e0.y);
   assert.equal(await page.evaluate(() => window.__lumamap.S.sel), null);
+});
+
+await test("Sin fallos callados: almacenamiento lleno avisa (autoguardado) y no deja perder el proyecto al empezar otro; abrir uno que no existe lo dice", async () => {
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); const d = JSON.parse(JSON.stringify(a.templates.screen.build())); d.name = "Prueba lleno"; a.setProject(d);
+    // Simula el disco lleno: escribir en la base de datos falla.
+    window.__put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function () { throw new DOMException("Cuota superada", "QuotaExceededError"); };
+    a.S.saveDue = performance.now() - 1; });
+  await page.locator('#notices [data-id="autosave"]').waitFor({ timeout: 5000 });
+  assert.match(await page.locator('#notices [data-id="autosave"]').textContent(), /No se pudo autoguardar/);
+  // Empezar otro proyecto: pregunta antes de perder el actual; «Cancelar» lo deja como estaba.
+  await page.evaluate(() => { window.__lumamap.actions.newProject(); });
+  await page.locator("#modal.show .tile", { hasText: "Fachada" }).first().click();
+  await page.locator("#modal.show", { hasText: "No se pudo guardar el proyecto actual" }).waitFor();
+  await page.locator("#modal.show button", { hasText: "Cancelar" }).click();
+  assert.equal(await page.evaluate(() => window.__lumamap.S.project.name), "Prueba lleno", "sigue el mismo proyecto");
+  // Vuelve el espacio: el aviso se quita solo con el siguiente autoguardado.
+  await page.evaluate(() => { IDBObjectStore.prototype.put = window.__put; window.__lumamap.S.saveDue = performance.now() - 1; });
+  await page.waitForFunction(() => !document.querySelector('#notices [data-id="autosave"]'), null, { timeout: 5000 });
+  // Abrir uno que no existe: lo dice (antes no pasaba nada)
+  await page.evaluate(() => { window.__lumamap.actions.newProject(); });
+  await page.locator("#modal.show .start-name input").waitFor();
+  await page.keyboard.press("Escape");
+  const msg = await page.evaluate(async () => { await window.__lumamap.openSavedForTest("No existe 123"); return document.querySelector("#toast")?.textContent || ""; });
+  assert.match(msg, /No se pudo abrir «No existe 123»/);
 });
 
 await test("Micrófono: elegir la entrada (USB, interfaz, mezcla estéreo), medidor de entrada y sensibilidad que se recuerda", async () => {

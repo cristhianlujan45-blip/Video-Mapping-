@@ -17,7 +17,7 @@ import { Link, nativeBridge } from "./link.js";
 import { drawGuides, drawPattern, applyOutputCSS, drawSoftEdge, ROT_OFF } from "./overlay.js";
 import { roundPt, newStrokeId, hitStroke } from "./drawing.js";
 import { icon } from "./icons.js";
-import { h, btn, toast, notice, dialog, closeDialog, prompt, confirmDlg, tiles, hint, setDropTarget, slider } from "./ui.js";
+import { h, btn, toast, notice, closeNotice, dialog, closeDialog, prompt, confirmDlg, tiles, hint, setDropTarget, slider } from "./ui.js";
 import { PANELS, TABS, showHelp } from "./panels.js";
 import { buildCommands, keymap, keyOf, openPalette, openContextMenu, closeContextMenu } from "./commands.js";
 import {
@@ -126,7 +126,8 @@ app.scene = scene; app.surf = surf; app.lookSel = lookSel;
 function changed({ panel = false, geom = null } = {}) {
   // Arrastrando una superficie solo cambia su geometría: a la salida van sus puntos (ligero) y
   // no el proyecto entero en cada movimiento del ratón (eso daba tirones en el proyector).
-  if (geom) S.geomDirty = geom; else S.dirty = true;
+  // (varias superficies a la vez al mover un grupo: se juntan hasta el próximo fotograma)
+  if (geom) { S.geomDirty ||= new Set(); for (const g of [].concat(geom)) S.geomDirty.add(g); } else S.dirty = true;
   S.saveDue = performance.now() + 1200;
   if (panel) renderPanel();
   if (!geom) updateChrome();
@@ -146,7 +147,7 @@ app.edit = (fn) => { fn(); changed(); commitSoon(); };
 
 function setProject(p, { keepHistory = false } = {}) {
   S.project = M.normalizeProject(p);
-  S.sel = S.project.surfaces.at(-1)?.id || null;
+  S.sel = S.project.surfaces.at(-1)?.id || null; S.group = [];
   S.point = -1; S.tr = null; S.sceneStart = S.clock;
   setMode("edit");
   if (!keepHistory) history.reset(S.project);
@@ -187,15 +188,18 @@ app.select = select;
 /** Todas las superficies seleccionadas (la principal primero). */
 function selIds() {
   if (!S.sel || !surf()) return [];
-  return [S.sel, ...S.group.filter(i => i !== S.sel && S.project.surfaces.some(x => x.id === i))];
+  // Solo las que se ven en la pantalla que se edita (al cambiar de P1 a P2 no se mueven a ciegas).
+  return [S.sel, ...S.group.filter(i => { const x = i !== S.sel && surf(i); return x && !x.hidden && onViewScreen(x); })];
 }
 app.selIds = selIds;
 /** Selección de varias: el resto de seleccionadas sin la principal. */
 function setSelection(ids) {
   ids = [...new Set(ids)].filter(i => S.project.surfaces.some(x => x.id === i));
   const main = ids.includes(S.sel) ? S.sel : ids.at(-1) || null;
+  const before = S.group.length;
   select(main, { keepGroup: true });
   S.group = ids.filter(i => i !== main);
+  if (S.group.length !== before) renderPanel();   // («va a las N seleccionadas» al día)
   updateChrome();
 }
 app.setSelection = setSelection;
@@ -360,6 +364,7 @@ A.redo = () => {
 };
 function fixSelection() {
   if (S.sel && !surf()) S.sel = null;
+  S.group = S.group.filter(id => S.project.surfaces.some(x => x.id === id));
   const s = surf();
   if (!s || S.point >= s.points.length) S.point = -1;
 }
@@ -591,6 +596,7 @@ A.setScreen = (id, n) => {
 /** Qué pantalla se ve en el editor (0 = todas). */
 A.setViewScreen = (n) => {
   S.viewScreen = n || 0;
+  S.group = S.group.filter(id => { const x = surf(id); return x && onViewScreen(x); });
   // Lo seleccionado tiene que estar en esa pantalla (si no, el contenido iría a otra).
   const cur = surf();
   if (S.viewScreen && (!cur || !onViewScreen(cur))) {
@@ -1370,6 +1376,7 @@ app.pickFiles = pickFiles;
    ====================================================================== */
 A.save = async (asNew = false) => {
   let name = S.project.name;
+  const before = name;
   if (asNew) {
     const n = await prompt("Guardar como", name + " copia");
     if (!n) return;
@@ -1377,36 +1384,53 @@ A.save = async (asNew = false) => {
   }
   try {
     await Store.saveProject(name, savable());
+    storageOk();
     changed();
     toast(`Guardado «${name}»`);
-  } catch (e) { toast("No se pudo guardar: " + e.message, "err"); }
+  } catch (e) { S.project.name = before; toast("No se pudo guardar: " + e.message, "err"); }
 };
 
 A.open = async () => {
-  const list = await Store.listProjects().catch(() => []);
+  let list = [], readErr = null;
+  try { list = await Store.listProjects(); } catch (e) { readErr = e; }
   const body = h("div", { class: "list" });
-  if (!list.length) body.append(h("p", { class: "hint" }, "Aún no hay proyectos guardados. Usa Menú → Guardar."));
+  if (readErr) body.append(h("p", { class: "hint err" }, `No se pudieron leer los proyectos guardados (${readErr?.message || readErr}). Puede que el almacenamiento esté bloqueado o lleno: exporta tu proyecto para no perderlo.`));
+  else if (!list.length) body.append(h("p", { class: "hint" }, "Aún no hay proyectos guardados. Usa Menú → Guardar."));
   for (const p of list) {
     body.append(h("div", { class: "item" },
       h("div", { class: "badge", html: icon("folder") }),
       h("div", { class: "name" }, p.name, h("small", {}, `${p.surfaces} superficies · ${p.scenes} escenas · ${new Date(p.savedAt).toLocaleString()}`)),
-      btn({ label: "Abrir", kind: "primary", onClick: async () => {
-        const doc = await Store.loadProject(p.name);
-        closeDialog();
-        if (doc) { await keepCurrent(); setProject(doc); toast(`Abierto «${p.name}»`); }
-      } }),
+      btn({ label: "Abrir", kind: "primary", onClick: async () => { closeDialog(); await openSaved(p.name); } }),
       btn({ ic: "trash", kind: "icon", title: "Eliminar", onClick: async (e) => {
-        await Store.deleteProject(p.name);
-        e.target.closest(".item").remove();
+        const row = e.target.closest(".item");
+        try { await Store.deleteProject(p.name); row.remove(); }
+        catch (err) { toast(`No se pudo eliminar «${p.name}»: ${err?.message || err}`, "err"); }
       } })));
   }
   await dialog({ title: "Abrir proyecto", content: body, wide: true });
 };
 
-/** Guarda en silencio el proyecto actual antes de reemplazarlo (nada se pierde). */
+/** Guarda el proyecto actual antes de reemplazarlo (nada se pierde). Si no se puede guardar
+ *  (disco o almacenamiento lleno), lo dice y pregunta antes de seguir: devuelve false si no. */
 async function keepCurrent() {
-  if (!S.project.surfaces.length) return;
-  try { await Store.saveProject(S.project.name, savable()); } catch {}
+  if (!S.project.surfaces.length) return true;
+  try { await Store.saveProject(S.project.name, savable()); return true; }
+  catch (e) {
+    return confirmDlg("No se pudo guardar el proyecto actual",
+      `«${S.project.name}» no se pudo guardar (${e?.message || "almacenamiento lleno o bloqueado"}). Si sigues, se pierde lo que no estaba guardado. Puedes cancelar y exportarlo antes (Menú → Exportar proyecto .lumamap).`,
+      "Seguir sin guardar");
+  }
+}
+app.openSavedForTest = (n) => openSaved(n);   // pruebas
+/** Abre un proyecto guardado; si no está o está dañado, lo dice. */
+async function openSaved(name) {
+  let doc = null;
+  try { doc = await Store.loadProject(name); }
+  catch (e) { toast(`No se pudo abrir «${name}»: ${e?.message || e}`, "err"); return false; }
+  if (!doc) { toast(`No se pudo abrir «${name}»: no se encontró o está dañado`, "err"); return false; }
+  if (!(await keepCurrent())) return false;
+  setProject(doc); toast(`Abierto «${name}»`);
+  return true;
 }
 
 A.newProject = async () => {
@@ -1469,7 +1493,8 @@ function startScreen({ title = "Inicio", first = false } = {}) {
       tiles(items, { onPick: (id) => closeDialog({ tpl: id, name: nm() }), cols: 4 })));
   const more = h("div", { class: "start-group" }, h("h4", {}, "O sigue con uno guardado"));
   const list = h("div", { class: "list" });
-  Store.listProjects().catch(() => []).then((all) => {
+  Store.listProjects().catch((e) => { list.append(h("p", { class: "hint err" }, `No se pudieron leer los proyectos guardados (${e?.message || e}).`)); return null; }).then((all) => {
+    if (!all) return;
     const recent = all.slice(0, 4);
     for (const p of recent) list.append(h("div", { class: "item" },
       h("div", { class: "badge", html: icon("folder") }),
@@ -1487,15 +1512,11 @@ function startScreen({ title = "Inicio", first = false } = {}) {
 
 /** Aplica lo elegido en el inicio. */
 async function startFrom(pick) {
-  if (pick.open) {
-    const doc = await Store.loadProject(pick.open);
-    if (doc) { await keepCurrent(); setProject(doc); toast(`Abierto «${pick.open}»`); }
-    return;
-  }
+  if (pick.open) { await openSaved(pick.open); return; }
   if (pick.openList) return A.open();
   if (pick.import) return A.importProject();
   const tpl = pick.learn ? "blank" : pick.tpl;
-  await keepCurrent();
+  if (!(await keepCurrent())) return;
   const doc = M.TEMPLATES[M.TEMPLATES[tpl] ? tpl : "blank"].build();
   doc.name = pick.name || doc.name;
   setProject(doc);
@@ -1555,7 +1576,7 @@ A.importProject = async () => {
       metas.push({ id: rec.id, name: rec.name, kind: rec.kind, mime: rec.mime, width: rec.width, height: rec.height, duration: rec.duration, size: rec.size, thumb: rec.thumb });
     }
     doc.media = metas;
-    await keepCurrent();
+    if (!(await keepCurrent())) return;
     setProject(doc);
     for (const m of metas) link.send({ t: "media", id: m.id });
     toast(`Importado «${S.project.name}»`);
@@ -1654,7 +1675,7 @@ A.toggleMic = async () => {
       const R = S.project.settings.react;
       if (!R.enabled) { R.enabled = true; changed(); commit(); }
     }
-    toast(audio.active ? "Micrófono activo · todo el mapping sigue el ritmo" : "Micrófono apagado (pulso por BPM)");
+    toast(audio.active ? (audio.fellBack ? "No se encontró el micrófono elegido (¿desenchufado u ocupado por otra app?): se usa el predeterminado" : "Micrófono activo · todo el mapping sigue el ritmo") : "Micrófono apagado (pulso por BPM)", audio.fellBack ? "warn" : "");
   } catch (e) { toast("Micrófono no disponible: " + e.message, "err"); }
   renderPanel();
 };
@@ -1938,7 +1959,7 @@ A.checkUpdates = async (silent = false) => {
     buttons: [{ label: "Más tarde", value: false }, { label: "Actualizar", kind: "primary", value: true }],
   });
   if (!go) return;
-  await A.prepareForUpdate();
+  if (!(await readyForUpdate())) return;
   toast("Descargando actualización…");
   try { await Updater.install(remote, (p) => toast(`Descargando actualización… ${Math.round(p * 100)} %`)); }
   catch (e) { toast("No se pudo actualizar: " + e.message, "err"); }
@@ -1963,7 +1984,7 @@ A.offerPendingUpdate = async (version, silent = true) => {
     buttons: [{ label: "Más tarde", value: false }, { label: "Instalar ahora", kind: "primary", value: true }],
   });
   if (!go) return;
-  await A.prepareForUpdate();
+  if (!(await readyForUpdate())) return;
   try { await Updater.installPending(); } catch (e) { toast("No se pudo instalar: " + e.message, "err"); }
 };
 A.toggleAutoUpdate = () => {
@@ -1979,9 +2000,15 @@ app.version = () => Updater.currentVersion();
  * MIDI Clock, grabación y salidas. Lo demás (DMX, mando, GPU) lo cierra el
  * proceso principal antes de lanzar el actualizador independiente.
  */
+/** Guarda y libera antes de actualizar; si no se pudo guardar, lo dice y no se actualiza. */
+async function readyForUpdate() {
+  try { await A.prepareForUpdate(); return true; }
+  catch (e) { toast((e?.message || String(e)) + " · Actualización cancelada para no perder tu trabajo", "err"); return false; }
+}
 A.prepareForUpdate = async () => {
-  await Store.saveProject(Store.AUTOSAVE, savable()).catch(() => {});
-  await saveBackup(true).catch(() => {});
+  // Si no se puede guardar, no se sigue: quien llama cancela la actualización y lo dice.
+  try { await Store.saveProject(Store.AUTOSAVE, savable()); await saveBackup(true); }
+  catch (e) { storageFailed(e); throw new Error("No se pudo guardar el proyecto antes de actualizar: " + (e?.message || e)); }
   if (S.rec) { try { A.record(); } catch {} }
   try { stopCamera(); } catch {}
   try { show?.stopLtc(); } catch {}
@@ -1992,13 +2019,13 @@ A.prepareForUpdate = async () => {
 A.rollbackUpdate = async () => {
   const ok = await confirmDlg("Volver a la versión anterior", "Se guardará tu proyecto, LumaMap se cerrará y se abrirá la versión que tenías antes de la última actualización.", "Volver");
   if (!ok) return;
-  await A.prepareForUpdate();
+  if (!(await readyForUpdate())) return;
   try { await window.LumaDesktop.rollbackUpdate(); } catch (e) { toast(e.message, "err"); }
 };
 A.repairInstall = async () => {
   const ok = await confirmDlg("Reparar instalación", "Se guardará tu proyecto y se reinstalará esta versión de LumaMap (sin tocar tus proyectos). La app se reiniciará.", "Reparar");
   if (!ok) return;
-  await A.prepareForUpdate();
+  if (!(await readyForUpdate())) return;
   let remote = null;
   try { remote = await Updater.fetchLatest(); } catch {}
   try { await window.LumaDesktop.repairInstall(remote?.windows?.url || Updater.RELEASE_BASE + "/LumaMap-Setup.exe", remote?.windows || {}); } catch (e) { toast("No se pudo reparar: " + e.message, "err"); }
@@ -2136,7 +2163,17 @@ async function saveBackup(force = false) {
   const all = (await Store.listBackups()).sort((a, b) => b.savedAt - a.savedAt);
   for (const old of all.slice(12)) await Store.deleteProject(old.name);
 }
-setInterval(() => { saveBackup().catch(() => {}); }, 5 * 60 * 1000);
+setInterval(() => { saveBackup().then(storageOk, storageFailed); }, 5 * 60 * 1000);
+/** El autoguardado o la copia no se pudo escribir: aviso fijo (una vez) hasta que vuelva a funcionar. */
+let storageWarned = false;
+function storageFailed(e) {
+  if (storageWarned) return;
+  storageWarned = true;
+  notice({ id: "autosave", kind: "err", text: "⚠ No se pudo autoguardar el proyecto",
+    sub: `${e?.message || "Almacenamiento lleno o bloqueado"}. Libera espacio (borra videos o copias que no uses) o exporta el proyecto (Menú → Exportar proyecto .lumamap) para no perder cambios.`,
+    actions: [{ label: "Exportar ahora", onClick: () => A.exportProject() }] });
+}
+function storageOk() { if (storageWarned) { storageWarned = false; closeNotice("autosave"); } }
 A.backups = async () => {
   const all = (await Store.listBackups()).sort((a, b) => b.savedAt - a.savedAt);
   const list = h("div", { class: "list" });
@@ -2145,9 +2182,11 @@ A.backups = async () => {
   if (!all.length) list.append(hint("Todavía no hay copias: se hacen solas cada 5 minutos mientras trabajas."));
   const pick = await dialog({ title: "Copias de seguridad", content: h("div", {}, hint("LumaMap guarda una copia cada 5 minutos (las 12 últimas). Elige una para recuperarla; el proyecto actual se guarda antes como copia."), list) });
   if (!pick) return;
-  await saveBackup(true);
-  const p = await Store.loadProject(pick);
+  try { await saveBackup(true); }
+  catch (e) { if (!(await confirmDlg("No se pudo guardar el proyecto actual", `No se pudo hacer una copia del proyecto actual (${e?.message || e}). Si recuperas la copia elegida, se pierde lo que no estaba guardado.`, "Recuperar igualmente"))) return; }
+  const p = await Store.loadProject(pick).catch(() => null);
   if (p) { setProject(p); toast("Copia recuperada"); }
+  else toast("No se pudo abrir esa copia (no se encontró o está dañada)", "err");
 };
 A.help = () => showHelp(app);
 A.palette = () => openPalette(app);
@@ -2715,7 +2754,9 @@ let lastPointerType = "mouse", pressTimer = 0, pressAt = null;
 /** Menú contextual sobre la superficie bajo el puntero (o general si no hay ninguna). */
 function contextAt(cx, cy) {
   const hit = hitSurface(toProject(cx, cy));
-  if (hit && hit.id !== S.sel) select(hit.id);
+  // Sobre una del grupo, el grupo se mantiene (Eliminar, Duplicar… van a todas); sobre otra, solo esa.
+  if (hit && selIds().includes(hit.id)) { if (hit.id !== S.sel) select(hit.id, { keepGroup: true }); }
+  else if (hit) select(hit.id);
   openContextMenu(app, cx, cy);
 }
 
@@ -2779,7 +2820,11 @@ function onDown(e) {
   if (S.mode !== "edit") { G = { type: "pan", last: { x: e.clientX, y: e.clientY } }; return; }
 
   // Ctrl (o ⌘) + clic: añadir o quitar de la selección; si queda seleccionada, se puede arrastrar el grupo.
-  if (e.pointerType === "mouse" && (e.ctrlKey || e.metaKey || (e.shiftKey && !(s && hitPoint(s, p, hitRadius()) >= 0)))) {
+  const onHandle = () => s && !s.locked && !s.hidden && (hitPoint(s, p, hitRadius()) >= 0
+    || (rotHandle(s) && Math.hypot(rotHandle(s).x - p.x, rotHandle(s).y - p.y) < hitRadius(22))
+    || edgeHandles(s).some(eh => Math.hypot(eh.x - p.x, eh.y - p.y) < hitRadius(22))
+    || (moveHandle(s) && Math.hypot(moveHandle(s).x - p.x, moveHandle(s).y - p.y) < hitRadius(14)));
+  if (e.pointerType === "mouse" && (e.ctrlKey || e.metaKey || (e.shiftKey && !onHandle()))) {
     const hit = hitSurface(p);
     if (hit) {
       toggleInSelection(hit.id);
@@ -3006,7 +3051,7 @@ function onMove(e) {
       if (many) for (const m of G.members) m.start.forEach((q, i) => { m.s.points[i].x = q.x + dx; m.s.points[i].y = q.y + dy; });
       else G.start.forEach((q, i) => { G.s.points[i].x = q.x + dx; G.s.points[i].y = q.y + dy; });
       G.moved = true;
-      changed(many ? {} : { geom: G.s });
+      changed({ geom: many ? G.members.map(m => m.s) : G.s });
       break;
     }
     case "marquee": {
@@ -3150,9 +3195,9 @@ A.undoDraftPoint = () => { S.draft.pop(); updateModebar(); };
 /* ---- empuje fino con flechas ---- */
 function nudge(dx, dy) {
   const s = surf();
-  if (!s || s.locked) return;
+  if (!s || (s.locked && (S.point >= 0 || selIds().length < 2))) return;
   const step = (S.fine ? 0.25 : 2) * (S.project.width / 1920);
-  const pts = S.point >= 0 ? [s.points[S.point]] : selIds().map(i => surf(i)).filter(x => x && !x.locked).flatMap(x => x.points);
+  const pts = S.point >= 0 ? [s.points[S.point]] : selIds().map(i => surf(i)).filter(x => x && !x.locked && !x.hidden).flatMap(x => x.points);
   for (const q of pts) { q.x += dx * step; q.y += dy * step; }
   changed(); commitSoon();
 }
@@ -3488,7 +3533,8 @@ function back() {
   if (S.mode === "shape" || S.mode === "mask") { setMode("edit"); return true; }
   if (S.tab) { openTab(null); return true; }
   if (S.point >= 0) { S.point = -1; updateChrome(); return true; }
-  if (S.group.length) { select(S.sel); return true; }
+  if (selIds().length > 1) { select(S.sel); renderPanel(); return true; }
+  if (S.group.length) S.group = [];
   if (S.sel) { select(null); return true; }
   return false;
 }
@@ -3525,8 +3571,9 @@ const perf = {
     this.frames++;
     this.dts.push(dtMs); this.works.push(workMs);
     if (this.dts.length > 240) { this.dts.shift(); this.works.shift(); }
-    const sorted = [...this.dts].sort((a, b) => a - b);
-    const refresh = sorted[Math.floor(sorted.length * 0.1)] || 16.7;   // intervalo de la pantalla
+    // Intervalo de la pantalla: se recalcula cada 60 fotogramas (antes se ordenaba todo en cada uno).
+    if (!this.refresh || this.frames % 60 === 0) { const sorted = [...this.dts].sort((a, b) => a - b); this.refresh = sorted[Math.floor(sorted.length * 0.1)] || 16.7; }
+    const refresh = this.refresh;
     if (dtMs > refresh * 1.6) this.dropped += Math.round(dtMs / refresh) - 1;
   },
   snapshot() {
@@ -3538,7 +3585,7 @@ const perf = {
       refreshHz: 1000 / (sorted[Math.floor(n * 0.1)] || 16.7), frames: this.frames, seconds: (performance.now() - this.since) / 1000,
     };
   },
-  reset() { this.dts = []; this.works = []; this.dropped = 0; this.frames = 0; this.since = performance.now(); },
+  reset() { this.dts = []; this.works = []; this.dropped = 0; this.frames = 0; this.refresh = 0; this.since = performance.now(); },
 };
 app.perf = () => ({
   ...perf.snapshot(),
@@ -3685,14 +3732,18 @@ function tick(now) {
     rb.classList.add("show");
   } else rb.classList.remove("show");
 
-  if (S.dirty) {
+  // El proyecto entero a las salidas, como mucho 20 veces por segundo: al mover un deslizador
+  // ya no se copia en cada fotograma (con muchos trazos o escenas eran varios ms por fotograma).
+  if (S.dirty && now - (S.lastFull || 0) >= 50) {
     S.dirty = false; S.geomDirty = null; S.lastFull = now;
     link.send({ t: "project", project: outProject() });
+  } else if (S.dirty) {
+    // (pendiente: sale en el próximo hueco)
   } else if (S.geomDirty) {
     const gs = S.geomDirty; S.geomDirty = null;
     // Por si una salida antigua no entiende «geom»: el proyecto entero, como mucho 4 veces por segundo.
     if (now - (S.lastFull || 0) > 250) { S.lastFull = now; link.send({ t: "project", project: outProject() }); }
-    else link.send({ t: "geom", id: gs.id, points: gs.points.map(q => ({ x: q.x, y: q.y })) });
+    else for (const g of gs) link.send({ t: "geom", id: g.id, points: g.points.map(q => ({ x: q.x, y: q.y })) });
   }
   sendState();
   if (now - S.lastSync > 2000) {
@@ -3703,7 +3754,7 @@ function tick(now) {
   }
   if (S.saveDue && now > S.saveDue) {
     S.saveDue = 0;
-    Store.saveProject(Store.AUTOSAVE, savable()).catch(() => {});
+    Store.saveProject(Store.AUTOSAVE, savable()).then(storageOk, storageFailed);
   }
   perf.lastWork = performance.now() - workStart;
 }

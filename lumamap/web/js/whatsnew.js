@@ -7,7 +7,7 @@ import { h, btn, dialog, closeDialog, hint, toast } from "./ui.js";
 import { openExport } from "./panels-export.js";
 
 /** Cambia cuando hay novedades nuevas que enseñar. */
-export const NEWS_REV = "2026-12-09-b";
+export const NEWS_REV = "2026-12-09-c";
 const SEEN_KEY = "lumamap:newsSeen";
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 // ¿Ya se había usado LumaMap en este equipo? Se mira al cargar, antes de que la app guarde nada.
@@ -33,6 +33,7 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["🛟 Ya no se pierde trabajo en silencio", "Si el disco o el almacenamiento está lleno, LumaMap lo avisa (con «Exportar ahora») en vez de dejar de autoguardar sin decir nada; antes de empezar otro proyecto, abrir uno o actualizar, si no pudo guardar el actual pregunta o cancela. Abrir un proyecto que no está, una cámara sin permiso o un micrófono que no aparece ahora también se dice.", null],
       ["✥ Mover varias formas a la vez", "Arrastra un recuadro con el ratón en el vacío, o Ctrl+clic en cada forma, o Ctrl+A para todas. Arrastra una y se mueven todas; las flechas, Duplicar y Suprimir también van a todas. La animación o el efecto que elijas se pone en todas. Cada forma tiene en el centro un asa «✥» para cogerla entera de un clic. Esc deja solo una.", null],
       ["🕘 Animaciones recientes", "En la biblioteca de animaciones, la pestaña «Recientes» guarda las últimas 12 que usaste.", () => app.openTab("anim")],
       ["🖥 Organizar por pantallas (como Resolume)", "Una columna por pantalla, hasta 16. En cada superficie, botones directos: Animación, Video, Cámara, Efecto y Forma, sin ir de pestaña en pestaña. ☰ → Crear, o En vivo → «Por pantalla».", () => app.openBoard?.()],

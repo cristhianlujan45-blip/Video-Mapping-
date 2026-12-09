@@ -12,6 +12,17 @@ import { getShader, onPluginsChange } from "./plugins.js";
 import { FFGLCache } from "./ffgl.js";
 import { DEFAULT_FX } from "./model.js";
 import { guardCap } from "./gpuguard.js";
+/** La cámara de una superficie no se pudo abrir (permiso denegado, no está, ocupada): se dice una vez por cámara
+ *  (solo en el editor, que tiene dónde avisar; la ventana de salida no muestra avisos). */
+const camWarned = new Set();
+function camFailed(ck, e) {
+  console.warn(e);
+  if (camWarned.has(ck) || typeof document === "undefined" || !document.getElementById("toast")) return;
+  camWarned.add(ck);
+  const why = e?.name === "NotAllowedError" ? "no hay permiso para usarla (actívalo en Windows → Configuración → Privacidad → Cámara)"
+    : e?.name === "NotFoundError" || e?.name === "OverconstrainedError" ? "no está conectada" : e?.name === "NotReadableError" ? "la está usando otra app" : (e?.message || String(e));
+  import("./ui.js").then(m => m.toast(`📷 No se pudo abrir la cámara: ${why}`, "err")).catch(() => {});
+}
 import { drawable } from "./happlay.js";
 // El motor de las redes de nodos (three.js) se carga solo cuando una superficie usa una red.
 let TD = null, tdLoading = null;
@@ -83,7 +94,7 @@ export class Compositor {
         const ck = camKey(src);
         const cam = cameraIfReady(ck);
         if (!cam) {
-          if (!this.cameraWanted.has(ck)) { this.cameraWanted.add(ck); getCamera(ck).catch(e => console.warn(e)).finally(() => setTimeout(() => this.cameraWanted.delete(ck), 3000)); }
+          if (!this.cameraWanted.has(ck)) { this.cameraWanted.add(ck); getCamera(ck).catch(e => camFailed(ck, e)).finally(() => setTimeout(() => this.cameraWanted.delete(ck), 3000)); }
           // Nunca se congela: si la cámara se perdió se ve el aviso hasta que vuelva.
           return cameraLost(ck) ? { id: "offline", el: offlineImage(), key: 1 } : null;
         }
@@ -121,7 +132,7 @@ export class Compositor {
           const ck = b?.camId || globalThis.__lumaDefaultCam?.() || "default";
           const cam = cameraIfReady(ck);
           if (cam) images[inp.name] = cam.el;
-          else if (!this.cameraWanted.has(ck)) { this.cameraWanted.add(ck); getCamera(ck).catch(e => console.warn(e)).finally(() => setTimeout(() => this.cameraWanted.delete(ck), 3000)); }
+          else if (!this.cameraWanted.has(ck)) { this.cameraWanted.add(ck); getCamera(ck).catch(e => camFailed(ck, e)).finally(() => setTimeout(() => this.cameraWanted.delete(ck), 3000)); }
         }
         const audio = sh.isf.usesAudio ? (globalThis.__lumaAudio?.() || { fft: spectrumFromLevels(o.levels || {}, this._fft ||= new Uint8Array(256)), wave: null }) : null;
         const live = sh.isf.live ? liveFrom(o.levels || {}, this.project?.settings?.tracks?.list, this._live ||= { tracks: new Float32Array(8) }) : null;
@@ -149,7 +160,7 @@ export class Compositor {
           const ck = b.camId || "default";
           const cam = cameraIfReady(ck);
           if (cam) input = cam.el;
-          else if (!this.cameraWanted.has(ck)) { this.cameraWanted.add(ck); getCamera(ck).catch(e => console.warn(e)).finally(() => setTimeout(() => this.cameraWanted.delete(ck), 3000)); }
+          else if (!this.cameraWanted.has(ck)) { this.cameraWanted.add(ck); getCamera(ck).catch(e => camFailed(ck, e)).finally(() => setTimeout(() => this.cameraWanted.delete(ck), 3000)); }
         }
         const key = scene.id + ":" + s.id + k;
         const e = this.ffgl.get(key, src, { aspect: surfaceAspect(s).aspect, time: o.time * (src.speed ?? 1), bpm: o.levels?.bpm, phase: o.levels?.phase, input });

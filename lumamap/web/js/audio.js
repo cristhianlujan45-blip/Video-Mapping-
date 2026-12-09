@@ -140,12 +140,14 @@ export class AudioEngine {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no permite usar el micrófono");
     // Sin filtros del sistema: la cancelación de eco y la supresión de ruido se «comen» la música.
     const base = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    this.fellBack = false;
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: this.device ? { ...base, deviceId: { exact: this.device } } : base });
     } catch (e) {
       if (!this.device) throw e;
-      // El micrófono guardado ya no está (desenchufado): el predeterminado.
+      // El micrófono guardado no está (desenchufado u ocupado por otra app): el predeterminado, y se avisa.
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: base });
+      this.fellBack = true;
     }
     const track = this.stream.getAudioTracks()[0];
     if (track) track.onended = () => { if (this.stream?.getAudioTracks()[0] === track) { this.stop(); this.onLost?.(); } };
