@@ -1270,3 +1270,5 @@ body > #academyCard{position:fixed;z-index:25;max-width:260px;}
 .fxactive{padding:8px 0 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px;}
 .fxactive .lab{font-weight:700;font-size:13px;}
 .fxgroup{margin:14px 0 2px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);}
+#selbar .selcount{align-self:center;padding:0 8px;font-weight:700;color:#ffd60a;white-space:nowrap;}
+.groupnote{background:#ffd60a22;border:1px solid #ffd60a88;color:#ffd60a;border-radius:10px;padding:6px 10px;margin:4px 0 8px;font-weight:600;}

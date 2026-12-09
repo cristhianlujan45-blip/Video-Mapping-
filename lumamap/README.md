@@ -272,6 +272,10 @@ GPU muestra «no disponible» si Windows no lo expone.
   y a la salida solo van los puntos que cambian (antes se rehacía la barra de botones y se reenviaba
   el proyecto entero en cada movimiento: ~42 veces más trabajo en la página, medido en las pruebas).
   **⊡ Cuadrar** (Mayús+Q) deja una superficie torcida recta, en el mismo sitio.
+- **Varias formas a la vez**: arrastra un recuadro en el vacío, Ctrl+clic en cada una o
+  Ctrl+A. Arrastra una y se mueven todas (también flechas, Duplicar y Suprimir); la animación
+  o el efecto que elijas va a todas. El asa **✥** del centro coge una forma entera de un clic.
+  Esc deja solo una; para desplazar la vista con el ratón, botón central o Alt + arrastrar.
 - **🎤 Micrófono**: Audio → elige la entrada (micrófono del equipo, USB, interfaz de audio o «Mezcla
   estéreo»), con medidor de «Entrada». El ruido de la sala se descuenta solo (medido: con ruido de
   ventilador los graves pasan de 100 % a ~23 % y ya no inventa un tempo), el decaimiento va por tiempo

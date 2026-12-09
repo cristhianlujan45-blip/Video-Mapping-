@@ -40,6 +40,7 @@ export function buildCommands(app) {
   add("Editar", "hide", "Ocultar / mostrar", () => A.toggleHide(), { keys: "H", ic: "eye", needsSel: true });
   add("Editar", "front", "Traer al frente", A.toFront, { keys: "Ctrl+]", ic: "up", needsSel: true });
   add("Editar", "back", "Enviar al fondo", A.toBack, { keys: "Ctrl+[", ic: "down", needsSel: true });
+  add("Editar", "selectAll", "Seleccionar todas (para moverlas juntas)", () => A.selectAll(), { keys: "Ctrl+A", ic: "rect" });
   add("Editar", "nextSurf", "Seleccionar la siguiente superficie", () => A.selectNext(1), { keys: "N", ic: "right" });
   add("Editar", "center", "Centrar en la salida", () => A.center("both"), { keys: "C", ic: "target", needsSel: true });
   add("Editar", "fill", "Pantalla completa (ocupar toda la salida)", A.fillFrame, { keys: "Shift+G", ic: "fit", needsSel: true });

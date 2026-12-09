@@ -7,7 +7,7 @@ import { h, btn, dialog, closeDialog, hint, toast } from "./ui.js";
 import { openExport } from "./panels-export.js";
 
 /** Cambia cuando hay novedades nuevas que enseñar. */
-export const NEWS_REV = "2026-12-09-a";
+export const NEWS_REV = "2026-12-09-b";
 const SEEN_KEY = "lumamap:newsSeen";
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 // ¿Ya se había usado LumaMap en este equipo? Se mira al cargar, antes de que la app guarde nada.
@@ -33,6 +33,8 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["✥ Mover varias formas a la vez", "Arrastra un recuadro con el ratón en el vacío, o Ctrl+clic en cada forma, o Ctrl+A para todas. Arrastra una y se mueven todas; las flechas, Duplicar y Suprimir también van a todas. La animación o el efecto que elijas se pone en todas. Cada forma tiene en el centro un asa «✥» para cogerla entera de un clic. Esc deja solo una.", null],
+      ["🕘 Animaciones recientes", "En la biblioteca de animaciones, la pestaña «Recientes» guarda las últimas 12 que usaste.", () => app.openTab("anim")],
       ["🖥 Organizar por pantallas (como Resolume)", "Una columna por pantalla, hasta 16. En cada superficie, botones directos: Animación, Video, Cámara, Efecto y Forma, sin ir de pestaña en pestaña. ☰ → Crear, o En vivo → «Por pantalla».", () => app.openBoard?.()],
       ["Hasta 16 pantallas", "«＋» en la barra P1, P2… de arriba del lienzo o en el tablero. Mosaicos de un solo HDMI más grandes: 3×2, 3×3, 4×2, 4×3, 4×4, 6 y 8 lado a lado. Y la prueba de 10 segundos para saber si tu caja es un splitter (copia la imagen) o un videowall.", () => goToSection(app, "output", "un solo HDMI")],
       ["Ratón más fino", "Arrastrar va a la par del ratón (un cálculo por fotograma, sin tirones en el proyector), el cursor avisa si vas a mover una esquina, un lado o toda la superficie, y «⊡ Cuadrar» (Mayús+Q) endereza una superficie torcida.", () => app.openTab?.("shape")],

@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Salida por red|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -3080,6 +3080,61 @@ await test("Arrastrar con el ratón: la esquina va exacta (sin tirones: un cálc
   await page.locator("#selbar .btn", { hasText: "⊡" }).click();
   const sq = await page.evaluate(() => { const s = window.__lumamap.surf(), cs = [0, s.cols - 1, s.cols * s.rows - 1, (s.rows - 1) * s.cols].map(i => s.points[i]); return cs; });
   assert.ok(Math.abs(sq[0].y - sq[1].y) < 1e-6 && Math.abs(sq[0].x - sq[3].x) < 1e-6 && Math.abs(sq[1].x - sq[2].x) < 1e-6, "rectángulo recto: " + JSON.stringify(sq));
+});
+
+await test("Varias formas a la vez: recuadro con el ratón, Ctrl+clic y Ctrl+A; se mueven juntas, flechas, animación y efecto a todas, y Esc", async () => {
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.setProject(JSON.parse(JSON.stringify(a.templates.blank.build())));
+    a.actions.addShape("rect"); a.actions.addShape("circle"); a.actions.addShape("triangle"); a.select(null); });
+  const ids = await page.evaluate(() => window.__lumamap.S.project.surfaces.map(s => s.id));
+  assert.equal(ids.length, 3);
+  const snap = () => page.evaluate(() => window.__lumamap.S.project.surfaces.map(s => ({ ...s.points[0] })));
+  // Recuadro: arrastrar en el vacío (desde una esquina de la salida) por encima de todas
+  const P = await page.evaluate(() => ({ w: window.__lumamap.S.project.width, h: window.__lumamap.S.project.height }));
+  const a0 = await page.evaluate(() => window.__lumamap.toClient({ x: 2, y: 2 }));
+  const a1 = await page.evaluate(([w, h]) => window.__lumamap.toClient({ x: w - 2, y: h - 2 }), [P.w, P.h]);
+  await page.mouse.move(a0.x, a0.y); await page.mouse.down(); await page.mouse.move(a1.x, a1.y, { steps: 8 }); await page.mouse.up();
+  assert.deepEqual((await page.evaluate(() => window.__lumamap.selIds())).sort(), [...ids].sort(), "el recuadro coge las tres");
+  assert.match(await page.locator("#selbar").textContent(), /3 seleccionadas/);
+  // Arrastrar una (desde su asa central) mueve las tres lo mismo
+  const b0 = await snap();
+  const c = await page.evaluate(() => { const a = window.__lumamap, s = a.surf(), m = a.moveHandle(s); return a.toClient(m); });
+  await page.mouse.move(c.x, c.y); await page.mouse.down(); await page.mouse.move(c.x + 40, c.y + 25, { steps: 6 }); await page.mouse.up();
+  const b1 = await snap(), d = b1.map((p, i) => [p.x - b0[i].x, p.y - b0[i].y]);
+  assert.ok(d.every(v => Math.abs(v[0] - d[0][0]) < 1e-6 && Math.abs(v[1] - d[0][1]) < 1e-6) && Math.hypot(...d[0]) > 20, "todas igual: " + JSON.stringify(d));
+  assert.equal((await page.evaluate(() => window.__lumamap.selIds())).length, 3, "siguen seleccionadas");
+  // Flechas: todas a la vez
+  await page.keyboard.press("ArrowRight");
+  const b2 = await snap();
+  assert.ok(b2.every((p, i) => p.x > b1[i].x), "flecha mueve todas");
+  // Animación y efecto: a las tres
+  await page.evaluate(() => window.__lumamap.openTab("anim"));
+  await page.locator("#panelBody .groupnote").first().waitFor();
+  const lib = page.locator("#panelBody .sec", { has: page.locator(".groupnote") }).last();
+  await lib.locator(".chip", { hasText: /^Todas · \d+$/ }).click();
+  await lib.locator(".tile").nth(5).click();
+  const gens = await page.evaluate(() => { const a = window.__lumamap; return a.selIds().map(id => { a.select(id, { keepGroup: true }); return a.lookSel().source.gen; }); });
+  assert.ok(gens.every(g => g && g === gens[0]), "misma animación en las tres: " + JSON.stringify(gens));
+  // Recientes: la animación usada aparece
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.openTab("anim"); });
+  assert.ok(await page.locator("#panelBody .chip", { hasText: /Recientes · \d+$/ }).count(), "pestaña Recientes");
+  // Esc: queda solo una; Ctrl+clic añade otra
+  await page.evaluate(() => window.__lumamap.openTab(null));
+  await page.keyboard.press("Escape");
+  assert.equal((await page.evaluate(() => window.__lumamap.selIds())).length, 1);
+  const other = await page.evaluate(() => { const a = window.__lumamap, s = a.S.project.surfaces.find(x => x.id !== a.S.sel); const c = s.points.reduce((o, p) => ({ x: o.x + p.x / s.points.length, y: o.y + p.y / s.points.length }), { x: 0, y: 0 }); return a.toClient(c); });
+  await page.keyboard.down("Control"); await page.mouse.click(other.x, other.y); await page.keyboard.up("Control");
+  assert.equal((await page.evaluate(() => window.__lumamap.selIds())).length, 2, "Ctrl+clic añade");
+  // Ctrl+A: todas; Suprimir borra las seleccionadas y Deshacer las recupera
+  await page.keyboard.press("Control+a");
+  assert.equal((await page.evaluate(() => window.__lumamap.selIds())).length, 3);
+  await page.keyboard.press("Delete");
+  assert.equal(await page.evaluate(() => window.__lumamap.S.project.surfaces.length), 0);
+  await page.keyboard.press("Control+z");
+  assert.equal(await page.evaluate(() => window.__lumamap.S.project.surfaces.length), 3);
+  // Clic en el vacío sin arrastrar: quita la selección
+  const e0 = await page.evaluate(() => window.__lumamap.toClient({ x: 4, y: 4 }));
+  await page.mouse.click(e0.x, e0.y);
+  assert.equal(await page.evaluate(() => window.__lumamap.S.sel), null);
 });
 
 await test("Micrófono: elegir la entrada (USB, interfaz, mezcla estéreo), medidor de entrada y sensibilidad que se recuerda", async () => {

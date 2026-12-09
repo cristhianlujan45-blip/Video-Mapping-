@@ -78,6 +78,7 @@ const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
 const S = {
   project: M.createProject(),
   sel: null,            // id de superficie seleccionada
+  group: [],            // otras superficies seleccionadas a la vez (Ctrl+clic, recuadro, Ctrl+A)
   point: -1,            // índice del punto seleccionado (empujar con flechas)
   mode: "edit",         // edit | draw | shape | mask | preview
   shapeKind: "trace",   // trace | points
@@ -167,6 +168,7 @@ app.setProject = setProject;
 app.templates = M.TEMPLATES;   // pruebas
 
 /** Añade una superficie; si se está editando una pantalla (P1, P2…), sale solo por esa. */
+const A_late = [];   // acciones que se registran cuando ya existe «A»
 function addSurf(P, s, source) {
   if (S.viewScreen && !s.screen) s.screen = S.viewScreen;
   return M.addSurface(P, s, source);
@@ -175,18 +177,50 @@ function addSurf(P, s, source) {
 const onViewScreen = (s) => !S.viewScreen || !s.screen || s.screen === S.viewScreen;
 app.onViewScreen = onViewScreen;
 
-function select(id, { point = -1 } = {}) {
+function select(id, { point = -1, keepGroup = false } = {}) {
+  if (!keepGroup) S.group = [];
   if (S.sel !== id) { S.sel = id; S.point = point; renderPanel(); }
   else S.point = point;
   updateChrome();
 }
 app.select = select;
+/** Todas las superficies seleccionadas (la principal primero). */
+function selIds() {
+  if (!S.sel || !surf()) return [];
+  return [S.sel, ...S.group.filter(i => i !== S.sel && S.project.surfaces.some(x => x.id === i))];
+}
+app.selIds = selIds;
+/** Selección de varias: el resto de seleccionadas sin la principal. */
+function setSelection(ids) {
+  ids = [...new Set(ids)].filter(i => S.project.surfaces.some(x => x.id === i));
+  const main = ids.includes(S.sel) ? S.sel : ids.at(-1) || null;
+  select(main, { keepGroup: true });
+  S.group = ids.filter(i => i !== main);
+  updateChrome();
+}
+app.setSelection = setSelection;
+/** Ctrl/Mayús + clic: añade o quita una superficie de la selección. */
+function toggleInSelection(id) {
+  const ids = selIds();
+  setSelection(ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id]);
+  if (ids.includes(id) && S.sel === null) select(null);
+}
+A_late.push(() => {
+  A.selectAll = () => {
+    const ids = S.project.surfaces.filter(x => !x.hidden && !x.face3d && onViewScreen(x)).map(x => x.id);
+    if (!ids.length) return;
+    setSelection(ids);
+    toast(`${ids.length} superficies seleccionadas · arrastra una para moverlas todas`);
+  };
+  A.selectOnly = (id) => select(id);
+});
 
 /* ======================================================================
    Acciones
    ====================================================================== */
 const A = {};
 app.actions = A;
+for (const f of A_late) f();
 
 /* ----------------------------------------------------------------------
    Motor de parámetros: cambios que llegan de MIDI, OSC, DMX, teclado…
@@ -425,10 +459,25 @@ function uniqueName(base) {
 }
 
 A.duplicate = () => {
+  const ids = selIds();
+  if (ids.length > 1) {
+    const made = ids.map(id => M.duplicateSurface(S.project, id, S.project.height * 0.04)).filter(Boolean);
+    setSelection(made.map(c => c.id)); changed({ panel: true }); commit(); toast(`${made.length} duplicadas`);
+    return;
+  }
   const c = M.duplicateSurface(S.project, S.sel, S.project.height * 0.04);
   if (c) { select(c.id); changed({ panel: true }); commit(); toast("Duplicado"); }
 };
-A.remove = async (id = S.sel) => {
+A.remove = async (id) => {
+  if (id === undefined && selIds().length > 1) {
+    const ids = selIds().filter(i => !surf(i)?.locked);
+    for (const i of ids) { M.removeSurface(S.project, i); renderer.forgetSurface(i); }
+    S.group = []; S.sel = S.project.surfaces.at(-1)?.id || null; S.point = -1;
+    changed({ panel: true }); commit();
+    toast(`${ids.length} superficies eliminadas · Deshacer para recuperarlas`);
+    return;
+  }
+  id ??= S.sel;
   const s = surf(id);
   if (!s) return;
   M.removeSurface(S.project, id);
@@ -2571,10 +2620,11 @@ function rotHandle(s) {
 
 /* ---- Imán: alinear con los bordes y el centro de la salida y con otras superficies ---- */
 function snapTargets(except) {
+  const ex = except instanceof Set ? except : new Set([except]);
   const P = S.project, xs = [0, P.width / 2, P.width], ys = [0, P.height / 2, P.height], pts = [
     { x: 0, y: 0 }, { x: P.width, y: 0 }, { x: P.width, y: P.height }, { x: 0, y: P.height }, { x: P.width / 2, y: P.height / 2 }];
   for (const o of P.surfaces) {
-    if (o === except || o.hidden) continue;
+    if (ex.has(o) || o.hidden) continue;
     const b = bbox(o.points);
     xs.push(b.x, b.x + b.w, b.x + b.w / 2); ys.push(b.y, b.y + b.h, b.y + b.h / 2);
     for (const q of o.points) pts.push(q);
@@ -2728,6 +2778,17 @@ function onDown(e) {
   }
   if (S.mode !== "edit") { G = { type: "pan", last: { x: e.clientX, y: e.clientY } }; return; }
 
+  // Ctrl (o ⌘) + clic: añadir o quitar de la selección; si queda seleccionada, se puede arrastrar el grupo.
+  if (e.pointerType === "mouse" && (e.ctrlKey || e.metaKey || (e.shiftKey && !(s && hitPoint(s, p, hitRadius()) >= 0)))) {
+    const hit = hitSurface(p);
+    if (hit) {
+      toggleInSelection(hit.id);
+      if (selIds().includes(hit.id) && !hit.locked) G = groupMove(hit, p, e);
+      return;
+    }
+    G = { type: "marquee", p0: p, p1: p, add: true, moved: false };
+    return;
+  }
   // Modo edición: punto de la seleccionada → superficie → vacío.
   if (s && !s.locked && !s.hidden) {
     const idx = hitPoint(s, p, hitRadius());
@@ -2745,6 +2806,16 @@ function onDown(e) {
       G = { type: "point", s, idx, linked, off: { x: grabbed.x - p.x, y: grabbed.y - p.y }, sx: e.clientX, sy: e.clientY, armed: false, start: s.points.map(q => ({ ...q })), c: centroid(s.points) };
       haptic();
       updateChrome();
+      return;
+    }
+  }
+  // Asa central «✥»: coge la superficie entera de un clic, aunque sea pequeña y las asas la tapen.
+  if (s && !s.locked && !s.hidden && onViewScreen(s)) {
+    const mh = moveHandle(s);
+    if (mh && Math.hypot(mh.x - p.x, mh.y - p.y) < hitRadius(14)) {
+      S.point = -1; updateChrome();
+      G = groupMove(s, p, e);
+      haptic();
       return;
     }
   }
@@ -2786,16 +2857,35 @@ function onDown(e) {
   }
   const hit = hitSurface(p);
   if (hit) {
-    if (hit.id !== S.sel) select(hit.id);
+    // Clic en una del grupo: se mueven todas; en otra, se selecciona solo esa.
+    if (!selIds().includes(hit.id)) select(hit.id);
+    else if (hit.id !== S.sel) select(hit.id, { keepGroup: true });
     S.point = -1;
     updateChrome();
-    if (!hit.locked) G = { type: "move", s: hit, p0: p, start: hit.points.map(q => ({ ...q })), moved: false, sx: e.clientX, sy: e.clientY, armed: false };
+    if (!hit.locked) G = groupMove(hit, p, e);
     return;
   }
+  if (S.projecting) { if (S.sel) select(null); showProjbar(); G = { type: "pan", last: { x: e.clientX, y: e.clientY } }; return; }
+  // Ratón en el vacío: recuadro para seleccionar varias (botón central o Alt: desplazar la vista).
+  if (e.pointerType === "mouse" && e.button === 0 && !e.altKey) { G = { type: "marquee", p0: p, p1: p, add: false, moved: false }; return; }
   if (S.sel) { select(null); }
-  if (S.projecting) showProjbar();
   G = { type: "pan", last: { x: e.clientX, y: e.clientY } };
 }
+/** Arrastre de la superficie tocada y, si está en la selección, de todas las seleccionadas. */
+function groupMove(hit, p, e) {
+  const ids = selIds().includes(hit.id) ? selIds() : [hit.id];
+  const members = ids.map(i => surf(i)).filter(x => x && !x.locked && !x.hidden).map(x => ({ s: x, start: x.points.map(q => ({ ...q })) }));
+  return { type: "move", s: hit, members, all: members.flatMap(m => m.start), ex: new Set(members.map(m => m.s)), p0: p, start: hit.points.map(q => ({ ...q })), moved: false, sx: e.clientX, sy: e.clientY, armed: false };
+}
+/** Asa central para mover toda la superficie (en el centro de su contorno). */
+function moveHandle(s) {
+  if (s.face3d) return null;
+  const v = currentView(), b = bbox(s.points), d = DPR();
+  // Solo si la superficie es lo bastante grande en pantalla para que el asa no tape las esquinas.
+  if (b.w * v.sx < 44 * d && b.h * v.sy < 44 * d) return null;
+  return centroid(s.points);
+}
+app.moveHandle = moveHandle;
 
 function startTwoFinger() {
   // Cancela el gesto de un dedo y empieza uno de dos dedos.
@@ -2840,6 +2930,7 @@ function hoverCursor(e) {
   let what = "";
   if (s && !s.locked && !s.hidden) {
     if (hitPoint(s, p, hitRadius()) >= 0) what = "crosshair";
+    else if (moveHandle(s) && Math.hypot(moveHandle(s).x - p.x, moveHandle(s).y - p.y) < hitRadius(14)) what = "move";
     else { const rh = rotHandle(s); if (rh && Math.hypot(rh.x - p.x, rh.y - p.y) < hitRadius(22)) what = "grab"; }
     if (!what) { const eh = edgeHandles(s).find(h => Math.hypot(h.x - p.x, h.y - p.y) < hitRadius(22)); if (eh) what = Math.abs(eh.nx) > Math.abs(eh.ny) ? "ew-resize" : "ns-resize"; }
   }
@@ -2910,10 +3001,17 @@ function onMove(e) {
     case "move": {
       // Desde la posición inicial (sin acumular errores) y con imán a bordes, centro y otras superficies.
       let dx = p.x - G.p0.x, dy = p.y - G.p0.y;
-      if (!e.altKey) [dx, dy] = snapMove(G.start, dx, dy, G.s);
-      G.start.forEach((q, i) => { G.s.points[i].x = q.x + dx; G.s.points[i].y = q.y + dy; });
+      const many = G.members && G.members.length > 1;
+      if (!e.altKey) [dx, dy] = many ? snapMove(G.all, dx, dy, G.ex) : snapMove(G.start, dx, dy, G.s);
+      if (many) for (const m of G.members) m.start.forEach((q, i) => { m.s.points[i].x = q.x + dx; m.s.points[i].y = q.y + dy; });
+      else G.start.forEach((q, i) => { G.s.points[i].x = q.x + dx; G.s.points[i].y = q.y + dy; });
       G.moved = true;
-      changed({ geom: G.s });
+      changed(many ? {} : { geom: G.s });
+      break;
+    }
+    case "marquee": {
+      G.p1 = p;
+      G.moved = G.moved || Math.hypot(p.x - G.p0.x, p.y - G.p0.y) > hitRadius(3);
       break;
     }
     case "pinch": {
@@ -2988,6 +3086,16 @@ function onUp(e) {
   switch (G.type) {
     case "point": case "move": case "pinch": case "edge": case "rotate": if (G.moved) { S.dirty = true; commit(); } break;
     case "pixmap": case "fixture": if (G.moved) { commit(); renderPanel(); } break;
+    case "marquee": {
+      if (!G.moved) { if (!G.add && S.sel) select(null); break; }
+      const x0 = Math.min(G.p0.x, G.p1.x), x1 = Math.max(G.p0.x, G.p1.x), y0 = Math.min(G.p0.y, G.p1.y), y1 = Math.max(G.p0.y, G.p1.y);
+      // Entran las que el recuadro toca (no hace falta rodearlas enteras).
+      const ids = S.project.surfaces.filter(x => !x.hidden && !x.face3d && onViewScreen(x)).filter(x => {
+        const b = bbox(surfaceOutline(x)); return b.x <= x1 && b.x + b.w >= x0 && b.y <= y1 && b.y + b.h >= y0; }).map(x => x.id);
+      setSelection(G.add ? [...selIds(), ...ids] : ids);
+      if (ids.length > 1) toast(`${selIds().length} seleccionadas · arrastra una para moverlas todas`);
+      break;
+    }
     case "mask": commit(); break;
     case "draw": {
       if (S.live) {
@@ -3044,7 +3152,7 @@ function nudge(dx, dy) {
   const s = surf();
   if (!s || s.locked) return;
   const step = (S.fine ? 0.25 : 2) * (S.project.width / 1920);
-  const pts = S.point >= 0 ? [s.points[S.point]] : s.points;
+  const pts = S.point >= 0 ? [s.points[S.point]] : selIds().map(i => surf(i)).filter(x => x && !x.locked).flatMap(x => x.points);
   for (const q of pts) { q.x += dx * step; q.y += dy * step; }
   changed(); commitSoon();
 }
@@ -3194,10 +3302,14 @@ function updateChrome() {
   const sb = $("#selbar");
   const showSel = s && !s.face3d && S.mode === "edit" && !S.projecting;
   sb.classList.toggle("show", !!showSel);
-  const selK = showSel ? s.id + ":" + !!s.locked + ":" + s.type : "";
+  const nSel = showSel ? selIds().length : 0;
+  const selK = showSel ? s.id + ":" + !!s.locked + ":" + s.type + ":" + nSel : "";
   if (showSel && sb.dataset.k !== selK) {
     sb.dataset.k = selK;
     sb.innerHTML = "";
+    if (nSel > 1) sb.append(h("span", { class: "selcount", title: "Ctrl+clic añade o quita · Esc deja solo una" }, `${nSel} seleccionadas`),
+      btn({ label: "✕", kind: "icon", title: "Dejar solo una (Esc)", onClick: () => select(S.sel) }));
+    else sb.append(btn({ label: "⬚", kind: "icon", title: "Seleccionar todas (Ctrl+A) · también: arrastra un recuadro en el vacío o Ctrl+clic", onClick: () => A.selectAll() }));
     sb.append(
       btn({ ic: "fit", kind: "icon", title: "Pantalla completa", onClick: A.fillFrame }),
       s.type === "quad" ? btn({ label: "⊡", kind: "icon", title: "Cuadrar: deja la superficie recta (rectángulo), en el mismo sitio · Mayús+Q", onClick: A.squareUp }) : null,
@@ -3376,6 +3488,7 @@ function back() {
   if (S.mode === "shape" || S.mode === "mask") { setMode("edit"); return true; }
   if (S.tab) { openTab(null); return true; }
   if (S.point >= 0) { S.point = -1; updateChrome(); return true; }
+  if (S.group.length) { select(S.sel); return true; }
   if (S.sel) { select(null); return true; }
   return false;
 }
@@ -3635,6 +3748,7 @@ function drawOverlay(v, view) {
     });
   }
   const X = (p) => p.x * v.sx + v.tx, Y = (p) => p.y * v.sy + v.ty;
+  if (S.mode === "edit" && !S.projecting) drawSelectionExtras(ctx, v, d, X, Y);
   // Destino al arrastrar desde un panel: la superficie se resalta (o el hueco donde se creará una).
   if (S.dropHover && !S.projecting) {
     ctx.save(); ctx.lineWidth = 4 * d; ctx.strokeStyle = "#ff2d8a"; ctx.fillStyle = "rgba(255,45,138,.18)";
@@ -3676,6 +3790,40 @@ function drawOverlay(v, view) {
     ctx.lineWidth = 3 * d; ctx.strokeStyle = "#ffd60a"; ctx.stroke();
     if (S.shapeKind === "points") S.draft.forEach((p, i) => { ctx.beginPath(); ctx.arc(X(p), Y(p), (i ? 7 : 11) * d, 0, Math.PI * 2); ctx.fillStyle = i ? "#ffd60a" : "#34c759"; ctx.fill(); });
   }
+}
+
+/** Selección de varias (contorno de cada una), asa central «✥» y recuadro de selección. */
+function drawSelectionExtras(ctx, v, d, X, Y) {
+  ctx.save();
+  const ids = selIds();
+  if (ids.length > 1) {
+    ctx.lineWidth = 3 * d; ctx.strokeStyle = "#ffd60a"; ctx.fillStyle = "rgba(255,214,10,.10)"; ctx.setLineDash([]);
+    for (const id of ids) {
+      const x = surf(id); if (!x || x.hidden || !onViewScreen(x)) continue;
+      const o = surfaceOutline(x); ctx.beginPath(); o.forEach((q, i) => i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q))); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+  const s = surf();
+  const mh = s && !s.locked && !s.hidden && onViewScreen(s) && moveHandle(s);
+  if (mh) {
+    const cx = X(mh), cy = Y(mh), r = 13 * d, on = G?.type === "move";
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = on ? "#ffd60a" : "rgba(10,12,20,.75)"; ctx.fill(); ctx.lineWidth = 2 * d; ctx.strokeStyle = "#ffd60a"; ctx.stroke();
+    ctx.strokeStyle = on ? "#000" : "#ffd60a"; ctx.lineWidth = 2 * d; ctx.beginPath();
+    for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      ctx.moveTo(cx, cy); ctx.lineTo(cx + ax * r * 0.7, cy + ay * r * 0.7);
+      ctx.moveTo(cx + ax * r * 0.7 - ay * r * 0.25 - ax * r * 0.25, cy + ay * r * 0.7 - ax * r * 0.25 - ay * r * 0.25); ctx.lineTo(cx + ax * r * 0.7, cy + ay * r * 0.7);
+      ctx.lineTo(cx + ax * r * 0.7 + ay * r * 0.25 - ax * r * 0.25, cy + ay * r * 0.7 + ax * r * 0.25 - ay * r * 0.25);
+    }
+    ctx.stroke();
+  }
+  if (G?.type === "marquee" && G.moved) {
+    const x0 = X(G.p0), y0 = Y(G.p0), x1 = X(G.p1), y1 = Y(G.p1);
+    ctx.setLineDash([6 * d, 4 * d]); ctx.lineWidth = 1.5 * d; ctx.strokeStyle = "#00e5ff"; ctx.fillStyle = "rgba(0,229,255,.10)";
+    ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+    ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+  }
+  ctx.restore();
 }
 
 /** Superficies propuestas por el Auto Map (punteadas) hasta que se aplican o se cancelan. */

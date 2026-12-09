@@ -157,15 +157,29 @@ const draw = {
 /* ------------------------------------------------------------ Animaciones */
 /** Aplica una animación del catálogo a la superficie seleccionada. */
 function applyAnim(app, a) {
-  const look = app.lookSel();
-  if (!look) return;
+  if (!app.lookSel()) return;
+  // Con varias superficies seleccionadas (Ctrl+clic o recuadro) la animación va a todas.
+  const ids = app.selIds?.() || [app.S.sel];
+  const looks = ids.map(id => lookOf(app.scene(), id)).filter(Boolean);
   app.edit(() => {
-    if (a.shader) Object.assign(look.source, { type: "shader", shaderId: a.shader, shaderParams: {}, speed: 1 });   // shader ISF de un plugin
-    else Object.assign(look.source, { type: "gen", gen: a.gen, color: a.color, color2: a.color2, speed: a.speed, scale: a.scale });
-    if (a.fx) look.fx = { ...DEFAULT_FX(), ...a.fx };
+    for (const look of looks) {
+      if (a.shader) Object.assign(look.source, { type: "shader", shaderId: a.shader, shaderParams: {}, speed: 1 });   // shader ISF de un plugin
+      else Object.assign(look.source, { type: "gen", gen: a.gen, color: a.color, color2: a.color2, speed: a.speed, scale: a.scale });
+      if (a.fx) look.fx = { ...DEFAULT_FX(), ...a.fx };
+    }
   });
+  rememberAnim(a.id);
   app.renderPanel();
-  toast(a.name);
+  toast(looks.length > 1 ? `${a.name} · en ${looks.length} superficies` : a.name);
+}
+/** Últimas animaciones usadas (pestaña «Recientes»). */
+const RECENT_TAB = "🕘 Recientes", RECENT_KEY = "lumamap:recentAnims";
+function recentAnims() {
+  let ids = []; try { ids = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch {}
+  return ids.map(id => ANIM_LIBRARY.find(a => a.id === id)).filter(Boolean);
+}
+function rememberAnim(id) {
+  try { const ids = [id, ...recentAnims().map(a => a.id).filter(x => x !== id)].slice(0, 12); localStorage.setItem(RECENT_KEY, JSON.stringify(ids)); } catch {}
 }
 
 /** Controles de un shader ISF (los que declara el propio shader). */
@@ -216,15 +230,17 @@ function animCatalog(app, onPick, { drag = false } = {}) {
     const q = norm(animUI.q.trim());
     // Destacadas por defecto; al escribir, se busca en todo.
     const list = q ? ANIM_LIBRARY.filter(a => (animUI.cat === "Todas" || animUI.cat === FEATURED_TAB || a.cat === animUI.cat) && norm(a.name + " " + a.cat).includes(q))
-      : animUI.cat === FEATURED_TAB ? featuredAnims(ANIM_LIBRARY) : ANIM_LIBRARY.filter(a => animUI.cat === "Todas" || a.cat === animUI.cat);
+      : animUI.cat === FEATURED_TAB ? featuredAnims(ANIM_LIBRARY) : animUI.cat === RECENT_TAB ? recentAnims() : ANIM_LIBRARY.filter(a => animUI.cat === "Todas" || a.cat === animUI.cat);
     grid.innerHTML = "";
     const on = cur?.type === "gen" ? list.find(a => a.gen === cur.gen && a.color === cur.color && a.color2 === cur.color2)?.id
       : cur?.type === "shader" ? list.find(a => a.shader === cur.shaderId)?.id : null;
     grid.append(list.length ? tiles(list.map(a => ({ id: a.id, label: a.name, img: () => animThumb(a) })), { value: on, cols: 4, onPick: (id) => onPick(ANIM_LIBRARY.find(x => x.id === id)),
       drag: drag ? (it) => { const a = ANIM_LIBRARY.find(x => x.id === it.id); return { label: a.name, apply: (app) => applyAnim(app, a) }; } : null }) : hint("Ninguna animación con ese nombre."));
   };
-  for (const c of [FEATURED_TAB, "Todas", ...ANIM_CATEGORIES]) {
-    const n = c === "Todas" ? ANIM_LIBRARY.length : c === FEATURED_TAB ? featuredAnims(ANIM_LIBRARY).length : ANIM_LIBRARY.filter(a => a.cat === c).length;
+  const nRecent = recentAnims().length;
+  if (animUI.cat === RECENT_TAB && !nRecent) animUI.cat = FEATURED_TAB;
+  for (const c of [FEATURED_TAB, ...(nRecent ? [RECENT_TAB] : []), "Todas", ...ANIM_CATEGORIES]) {
+    const n = c === "Todas" ? ANIM_LIBRARY.length : c === FEATURED_TAB ? featuredAnims(ANIM_LIBRARY).length : c === RECENT_TAB ? nRecent : ANIM_LIBRARY.filter(a => a.cat === c).length;
     const b = h("button", { class: `chip ${animUI.cat === c ? "on" : ""}`, onclick: () => {
       animUI.cat = c; cats.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === b)); renderGrid();
     } }, `${catLabel(c)} · ${n}`);
@@ -232,7 +248,10 @@ function animCatalog(app, onPick, { drag = false } = {}) {
   }
   search.addEventListener("input", () => { animUI.q = search.value; renderGrid(); });
   renderGrid();
-  return section(`Biblioteca de animaciones (${ANIM_LIBRARY.length})`, search, cats, grid, camFxPointer(app));
+  const nSel = app.selIds?.().length || 0;
+  return section(`Biblioteca de animaciones (${ANIM_LIBRARY.length})`,
+    nSel > 1 ? h("div", { class: "groupnote" }, `✨ Lo que elijas va a las ${nSel} superficies seleccionadas`) : null,
+    search, cats, grid, camFxPointer(app));
 }
 
 /** Formas para recortar una animación (o un video, una foto…): la de la superficie elegida, o la de la próxima. */
@@ -865,9 +884,11 @@ const fx = {
         : fxUI.cat === FEATURED_TAB ? featuredFx(FX_LIBRARY) : FX_LIBRARY.filter(e => fxUI.cat === "Todas" || e.cat === fxUI.cat);
       for (const e of list) {
         const chip = h("button", { class: "chip", title: e.cat, onclick: () => {
-          app.edit(() => { look.fx = fxUI.combine ? { ...look.fx, ...e.fx } : { ...DEFAULT_FX(), ...e.fx }; });
+          // Con varias seleccionadas, el efecto va a todas.
+          const looks = (app.selIds?.() || [app.S.sel]).map(id => lookOf(app.scene(), id)).filter(Boolean);
+          app.edit(() => { for (const l of looks) l.fx = fxUI.combine ? { ...l.fx, ...e.fx } : { ...DEFAULT_FX(), ...e.fx }; });
           app.renderPanel();
-          toast(`${e.name}${fxUI.combine ? " (combinado)" : ""}`);
+          toast(`${e.name}${fxUI.combine ? " (combinado)" : ""}${looks.length > 1 ? ` · en ${looks.length} superficies` : ""}`);
         } }, e.name);
         draggable(chip, () => ({ label: e.name, apply: (app) => app.edit(() => { const l = app.lookSel(); if (l) l.fx = fxUI.combine ? { ...l.fx, ...e.fx } : { ...DEFAULT_FX(), ...e.fx }; }) }));
         grid.append(chip);
@@ -894,6 +915,7 @@ const fx = {
     return h("div", {},
       activeFxBar(app, look),
       section(`Biblioteca de efectos (${FX_LIBRARY.length})`,
+        (app.selIds?.().length || 0) > 1 ? h("div", { class: "groupnote" }, `✨ El efecto que elijas va a las ${app.selIds().length} superficies seleccionadas`) : null,
         search, cats,
         toggle({ label: "Combinar con el efecto actual", hint: "Apagado: cada efecto sustituye al anterior", value: fxUI.combine, onChange: (v) => { fxUI.combine = v; } }),
         grid),
