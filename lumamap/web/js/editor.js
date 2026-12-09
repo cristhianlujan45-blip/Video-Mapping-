@@ -1368,8 +1368,12 @@ const START_GROUPS = [
  * Inicio: nombre del proyecto, plantillas por categorías, recientes y tutorial.
  * Devuelve { tpl, name } | { open } | { learn, name } | { import: true } | null.
  */
-async function startScreen({ title = "Inicio", first = false } = {}) {
-  const name = h("input", { type: "text", class: "text-in", value: await freshName(), maxlength: 60, "aria-label": "Nombre del proyecto" });
+function startScreen({ title = "Inicio", first = false } = {}) {
+  // La ventana sale al momento; el nombre libre y los recientes se rellenan al leer los guardados.
+  const name = h("input", { type: "text", class: "text-in", value: "Mi proyecto 1", maxlength: 60, "aria-label": "Nombre del proyecto" });
+  let typed = false;
+  name.addEventListener("input", () => { typed = true; });
+  freshName().then((n) => { if (!typed) name.value = n; });
   const nm = () => (name.value || "").trim() || "Mi proyecto";
   name.addEventListener("keydown", (e) => { if (e.key === "Enter") closeDialog({ tpl: "screen", name: nm() }); });
   const content = h("div", { class: "start" });
@@ -1387,14 +1391,16 @@ async function startScreen({ title = "Inicio", first = false } = {}) {
   for (const [gt, gd, items] of START_GROUPS)
     content.append(h("div", { class: "start-group" }, h("h4", {}, gt), h("small", { class: "hint" }, gd),
       tiles(items, { onPick: (id) => closeDialog({ tpl: id, name: nm() }), cols: 4 })));
-  const recent = (await Store.listProjects().catch(() => [])).slice(0, 4);
   const more = h("div", { class: "start-group" }, h("h4", {}, "O sigue con uno guardado"));
   const list = h("div", { class: "list" });
-  for (const p of recent) list.append(h("div", { class: "item" },
-    h("div", { class: "badge", html: icon("folder") }),
-    h("div", { class: "name" }, p.name, h("small", {}, `${p.surfaces} superficies · ${new Date(p.savedAt).toLocaleDateString()}`)),
-    btn({ label: "Abrir", onClick: () => closeDialog({ open: p.name }) })));
-  if (!recent.length) list.append(h("p", { class: "hint" }, "Aún no hay proyectos guardados. Se guardan solos al empezar otro."));
+  Store.listProjects().catch(() => []).then((all) => {
+    const recent = all.slice(0, 4);
+    for (const p of recent) list.append(h("div", { class: "item" },
+      h("div", { class: "badge", html: icon("folder") }),
+      h("div", { class: "name" }, p.name, h("small", {}, `${p.surfaces} superficies · ${new Date(p.savedAt).toLocaleDateString()}`)),
+      btn({ label: "Abrir", onClick: () => closeDialog({ open: p.name }) })));
+    if (!recent.length) list.append(h("p", { class: "hint" }, "Aún no hay proyectos guardados. Se guardan solos al empezar otro."));
+  });
   more.append(list, h("div", { class: "row" },
     btn({ label: "📂 Ver todos los guardados", kind: "small", onClick: () => closeDialog({ openList: true }) }),
     btn({ label: "Abrir archivo .lumamap", kind: "small", onClick: () => closeDialog({ import: true }) })));
@@ -3894,7 +3900,8 @@ const fmtTimecode = (tc) => { const p = (n) => String(n).padStart(2, "0"); retur
    Arranque
    ====================================================================== */
 async function welcome() {
-  const pick = (await startScreen({ title: "Bienvenido", first: true })) || { tpl: "screen" };
+  const pick = await startScreen({ title: "Bienvenido", first: true });
+  if (!pick) { setProject(M.TEMPLATES.screen.build()); return; }   // cerrada con la ✕: una pantalla, sin más
   await startFrom(pick);
 }
 
