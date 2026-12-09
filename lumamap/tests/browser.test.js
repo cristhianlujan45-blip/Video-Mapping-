@@ -2813,7 +2813,9 @@ await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un v
   try {
     await pop0.waitForFunction(() => /Mosaico 2×1/.test(document.querySelector("#hud small").textContent), null, { timeout: 20000 });
     await pop0.addStyleTag({ content: "#hud{display:none!important}" }); await pop0.waitForTimeout(500);
-    const png0 = (await pop0.screenshot()).toString("base64");
+    // Al frente y con margen: en una máquina cargada, una ventana de fondo tarda en dar un fotograma.
+    await pop0.bringToFront();
+    const png0 = (await pop0.screenshot({ timeout: 120000 })).toString("base64");
     const rb = await page.evaluate(async (b64) => {
       const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
       const c = Object.assign(document.createElement("canvas"), { width: img.width >> 1, height: img.height >> 1 }), g = c.getContext("2d");
