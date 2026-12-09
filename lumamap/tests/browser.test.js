@@ -2803,18 +2803,12 @@ await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un v
   // Contenido distinto en cada pantalla, como lo hace alguien: elige P1 o P2 (en Contenido) y pone algo.
   await page.evaluate(() => window.__lumamap.openTab("content"));
   await page.locator("#panelBody .screenpick button", { hasText: /^P1/ }).click();
-  await page.evaluate(() => { const a = window.__lumamap; a.actions.setSource({ type: "color", color: "#ff0000" }); window.__mosRed = a.S.sel; });
+  await page.evaluate(() => window.__lumamap.actions.setSource({ type: "color", color: "#ff0000" }));
   await page.locator("#panelBody .screenpick button", { hasText: /^P2/ }).click();
   assert.equal(await page.evaluate(() => { const a = window.__lumamap; return a.S.project.surfaces.find(x => x.id === a.S.sel).screen; }), 2, "lo elegido está en P2");
-  await page.evaluate(() => { const a = window.__lumamap; a.actions.setSource({ type: "color", color: "#0000ff" }); window.__mosBlue = a.S.sel; });
+  await page.evaluate(() => window.__lumamap.actions.setSource({ type: "color", color: "#0000ff" }));
   // En el lienzo del editor solo se toca lo de la pantalla que se edita.
   assert.ok(await page.evaluate(() => { const a = window.__lumamap; return a.S.project.surfaces.filter(x => !x.hidden && x.screen === 1).every(x => !a.onViewScreen(x)); }), "P1 no se toca editando P2");
-  // Para medir colores, solo las dos superficies de esta prueba: las animaciones que dejan pruebas
-  // anteriores en P1 pueden tener píxeles azules según el momento (se vuelven a mostrar después).
-  await page.evaluate(() => { const a = window.__lumamap;
-    window.__mosHid = a.S.project.surfaces.filter(x => !x.hidden && x.id !== window.__mosRed && x.id !== window.__mosBlue).map(x => x.id);
-    for (const x of a.S.project.surfaces) if (window.__mosHid.includes(x.id)) x.hidden = true;
-    a.changed(); });
   const [pop0] = await Promise.all([page.waitForEvent("popup"), page.evaluate(() => window.__lumamap.actions.openWindow(1))]);
   try {
     await pop0.waitForFunction(() => /Mosaico 2×1/.test(document.querySelector("#hud small").textContent), null, { timeout: 20000 });
@@ -2825,15 +2819,14 @@ await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un v
       const c = Object.assign(document.createElement("canvas"), { width: img.width >> 1, height: img.height >> 1 }), g = c.getContext("2d");
       g.drawImage(img, 0, 0, c.width, c.height);
       const d = g.getImageData(0, 0, c.width, c.height).data, o = { Lr: 0, Lb: 0, Rr: 0, Rb: 0 };
-      for (let i = 0; i < d.length; i += 4) { const left = (i / 4) % c.width < c.width / 2, red = d[i] > 200 && d[i + 2] < 60, blue = d[i + 2] > 200 && d[i] < 60;
+      for (let i = 0; i < d.length; i += 4) { const left = (i / 4) % c.width < c.width / 2, red = d[i] > 200 && d[i + 1] < 60 && d[i + 2] < 60, blue = d[i + 2] > 200 && d[i] < 60 && d[i + 1] < 60;
         if (red) o[left ? "Lr" : "Rr"]++; if (blue) o[left ? "Lb" : "Rb"]++; }
       return o;
     }, png0);
+    // Solo el rojo y el azul puros de esta prueba: las animaciones de pruebas anteriores que siguen en P1
+    // (p. ej. el azul claro #0a84ff del cubo) no cuentan.
     assert.ok(rb.Lr > 50 && rb.Lb * 100 < rb.Rb && rb.Rb > 50 && rb.Rr < 5, "rojo solo en P1 y azul solo en P2 " + JSON.stringify(rb));
-  } finally {
-    await pop0.close().catch(() => {}); await page.bringToFront();
-    await page.evaluate(() => { const a = window.__lumamap; for (const x of a.S.project.surfaces) if (window.__mosHid?.includes(x.id)) x.hidden = false; a.changed(); });
-  }
+  } finally { await pop0.close().catch(() => {}); await page.bringToFront(); }
   // Identificar pantallas: el patrón se quita solo (antes se quedaba y tapaba el contenido).
   await page.evaluate(() => window.__lumamap.actions.identifyScreens(0.3));
   assert.equal(await page.evaluate(() => window.__lumamap.S.pattern), "grid");
