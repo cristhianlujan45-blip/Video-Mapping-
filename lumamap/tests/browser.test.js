@@ -2787,8 +2787,8 @@ await test("Spout (app de Windows, con un puente falso): la proyección y el Est
 await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un video wall controller, no un splitter)", async () => {
   // Desde Proyectar: la sección explica el splitter y elige el reparto.
   await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.openTab("output"); });
-  const fold = page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" });
-  await fold.locator("summary").click();
+  const fold = page.locator("#panelBody details", { has: page.locator("summary", { hasText: "Varias pantallas con un solo HDMI" }) }).first();
+  await fold.locator(":scope > summary").click();
   assert.match(await fold.textContent(), /splitter/i);
   // Proyecto con todo en «Todas» (así se veía lo mismo en cada pantalla): al encender el mosaico,
   // lo de antes pasa a P1 y P2 recibe su propia superficie; el editor queda editando P1.
@@ -2994,7 +2994,9 @@ await test("Videos HAP: un .mov Hap Q se importa sin convertir, se ve igual que 
     out.formats = H.gpuFormats(gl);
     // El reproductor: arranca, avanza, se pausa y salta (con «seeked»).
     const v = await H.HapVideo.open(new Blob([b]));
-    v.play(); await new Promise(r => setTimeout(r, 250)); v.frameKey(); await new Promise(r => setTimeout(r, 50));
+    // En una máquina lenta (CI) el reloj puede tardar en arrancar: se espera hasta 3 s a que avance.
+    v.play();
+    for (let t = 0; t < 60 && !(v.currentTime > 0.1 && v.frameKey() > 0); t++) await new Promise(r => setTimeout(r, 50));
     out.moved = v.currentTime > 0.1 && v.frameKey() > 0;
     v.pause(); const tp = v.currentTime; await new Promise(r => setTimeout(r, 120)); out.paused = v.currentTime === tp;
     out.seek = await new Promise(r => { v.addEventListener("seeked", () => r([v.seeking, v.frameKey()]), { once: true }); v.currentTime = 0.35; });
@@ -3028,6 +3030,9 @@ await test("Muchas pantallas: hasta 16, mosaico 4×4 y el tablero «Por pantalla
   await col.locator(".sacts button", { hasText: "Efecto" }).click();
   await page.locator("#modal.show .fxlib .chip").first().click();
   await col.locator(".sacts button", { hasText: "Animación" }).click();
+  // El catálogo recuerda la búsqueda y la categoría de antes: se deja en «Todas» y sin texto.
+  await page.locator("#modal.show input[type=search]").fill("");
+  await page.locator("#modal.show .chip", { hasText: /^Todas · \d+$/ }).click();
   await page.locator("#modal.show .tile").nth(3).click();
   await page.locator('#panelBody .scol[data-screen="12"] .sacts button', { hasText: "Forma" }).click();
   await page.locator("#modal.show .tile", { hasText: "Estrella" }).first().click();
