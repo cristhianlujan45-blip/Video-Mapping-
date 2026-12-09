@@ -1356,3 +1356,8 @@ body.rlayout #layerbar{display:flex;flex-direction:column;flex:none;max-height:3
 .lbfade .seg{display:inline-flex;width:auto;}
 .lbfade .seg button{flex:none;min-width:0;}
 .sizebtns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0;}
+.lbout{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);padding:2px 8px;border-left:1px solid var(--line);}
+.lbout .lbfader{width:80px;height:24px;}
+.lbout .lbfader::-webkit-slider-thumb{width:16px;height:16px;margin-top:-5px;border-width:2px;}
+.lbsel{font-size:12px;padding:4px 6px;background:var(--bg3);color:var(--fg);border:1px solid var(--line);border-radius:6px;}
+.lbcell .badge{position:absolute;top:1px;right:2px;font-size:11px;}

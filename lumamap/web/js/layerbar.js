@@ -5,6 +5,7 @@
 // Tocar una casilla llena la lanza (con la transición elegida); una vacía, elige qué va ahí.
 import { h, btn, segmented, toast } from "./ui.js";
 import { CLIP_FADES } from "./deck.js";
+import { SCREEN_FX } from "./model.js";
 import { openDeck, clipThumb } from "./panels-deck.js";
 import { lazyThumb } from "./ui.js";
 import { sourceThumb, sourceName } from "./panels-stack.js";
@@ -32,6 +33,7 @@ export function renderLayerbar(app) {
     h("span", { class: "lbtitle", title: "Cada fila es una superficie (pared, pantalla o forma). La de arriba se ve encima." }, "Capas"),
     h("div", { class: "lbfade", title: "Cómo entra un clip nuevo en su capa (con el show en marcha)" }, h("span", {}, "Cómo entra el clip:"),
       segmented({ options: CLIP_FADES.map(([v, l]) => [v, l]), value: D.fade, small: true, onChange: (v) => { D.fade = v; app.changed(); app.commitSoon(); } })),
+    outputBlock(app),
     h("span", { class: "grow" }),
     app.selIds?.().length > 1 ? btn({ label: "🔗 Agrupar seleccionadas", kind: "small primary", title: "Un solo fader para todas las seleccionadas", onClick: () => { A.groupSelected(); renderLayerbar(app); } }) : null,
     btn({ label: "⊞ Mesa completa", kind: "small", title: "Todas las columnas, autopiloto y al golpe", onClick: () => openDeck(app).then(() => renderLayerbar(app)) }));
@@ -56,6 +58,23 @@ export function renderLayerbar(app) {
   if (!rows.length) list.append(h("div", { class: "lbempty" }, "Aún no hay capas: ", btn({ label: "＋ Añadir una superficie", kind: "small primary", onClick: () => app.openTab("add") })));
   bar.append(head, list);
   paint(bar, app);
+}
+
+/** «Toda la salida» (como la composición de Resolume): fader general, apagón con fundido, estrobo y color para todas las pantallas. */
+function outputBlock(app) {
+  const S = app.S, A = app.actions;
+  const fxNow = Object.values(S.project.settings.screens || {})[0]?.fx || "none";
+  const strobe = h("button", { class: `btn small ${S.strobeAll ? "primary" : ""}`, title: "Mantén pulsado: destellos en todas las pantallas", "data-out": "strobe" }, "⚡ Estrobo");
+  const on = (e) => { e.preventDefault(); strobe.setPointerCapture?.(e.pointerId); A.strobeAll(8); };
+  const off = () => { if (S.strobeAll) A.strobeAll(0); };
+  strobe.addEventListener("pointerdown", on); strobe.addEventListener("pointerup", off); strobe.addEventListener("pointercancel", off);
+  const fxSel = h("select", { class: "lbsel", title: "Un color o efecto para todas las pantallas a la vez", "data-out": "fx", onchange: (e) => A.screenFxAll(e.target.value) },
+    ...SCREEN_FX.map(([v, l]) => h("option", { value: v, selected: v === fxNow }, v === "none" ? "Color: normal" : l)));
+  return h("div", { class: "lbout", title: "Toda la salida: afecta a todas las pantallas a la vez" },
+    h("span", {}, "Toda la salida:"),
+    h("input", { type: "range", class: "lbfader", min: 0, max: 1, step: 0.01, value: S.master, title: "Brillo general", "data-out": "master", oninput: (e) => { S.master = +e.target.value; app.sendState?.(); } }),
+    btn({ label: S.blackout ? "☀ Encender" : S.blackFading ? "… Apagando" : "⬛ Apagón", kind: `small ${S.blackout ? "danger" : ""}`, title: "Baja a negro con el fundido de «Cómo entra el clip» (y vuelve)", onClick: () => A.fadeBlack() }),
+    strobe, fxSel);
 }
 
 function groupRow(app, g) {
@@ -88,6 +107,7 @@ function surfRow(app, s, cols, inGroup) {
       if (th === null) cell.style.background = clip.color;
       else { const img = h("img", { alt: "" }); if (typeof th === "function") lazyThumb(img, th); else if (th) img.src = th; cell.append(img); }
       cell.append(h("span", { class: "nm" }, clip.name));
+      if (clip.saved || (clip.kind === "media" && (clip.fx || clip.play))) cell.append(h("span", { class: "badge", title: "Guarda sus efectos y cómo se reproduce" }, "📌"));
     } else cell.append(h("span", { class: "plus" }, "+"));
     cell.addEventListener("click", () => {
       if (!clip) return openDeck(app, { sid: s.id, col: c }).then(() => renderLayerbar(app));

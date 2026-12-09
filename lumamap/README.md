@@ -272,6 +272,10 @@ GPU muestra «no disponible» si Windows no lo expone.
   y a la salida solo van los puntos que cambian (antes se rehacía la barra de botones y se reenviaba
   el proyecto entero en cada movimiento: ~42 veces más trabajo en la página, medido en las pruebas).
   **⊡ Cuadrar** (Mayús+Q) deja una superficie torcida recta, en el mismo sitio.
+- **📌 Clips que recuerdan cómo eran**: «Guardar en la mesa» guarda en una casilla el contenido con sus
+  efectos y, si es video, su tramo, el modo (bucle, una vez, reversa, ida y vuelta), al ritmo y la
+  velocidad. **Toda la salida** (en la franja de capas): brillo general, apagón con fundido, estrobo
+  mientras se mantiene pulsado y un color para todas las pantallas a la vez.
 - **🖼 Marcos y líneas**: Crear → Línea, Marco, Ventana (con divisiones) o Marco neón. Grosor en
   píxeles, color, divisiones, brillo y animación del borde. Las líneas se estiran e inclinan por sus
   extremos (Mayús: de 15 en 15°). Para cualquier forma, el cuadrito **⤡** (o Alt + rueda, «＋/－»,

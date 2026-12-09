@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Diseño tipo Resolume|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -3353,6 +3353,37 @@ await test("Marcos y líneas: ventana con divisiones se dibuja (cruz blanca, cri
   // Se guarda y vuelve igual (grosor de la línea, divisiones)
   const n = await page.evaluate(async (id) => { const M = await import("./js/model.js"), a = window.__lumamap; const P = M.normalizeProject(JSON.parse(JSON.stringify(a.S.project))); return P.surfaces.find(x => x.id === id).lineW; }, L0.id);
   assert.equal(n, 30);
+});
+
+await test("Mesa y toda la salida: «📌 Guardar en la mesa» recuerda los efectos y vuelven al lanzarlo; apagón con fundido, estrobo y color en todas las pantallas", async () => {
+  const sid = await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.setProject(JSON.parse(JSON.stringify(a.templates.blank.build())));
+    a.actions.addShape("rect"); const s = a.surf(); a.edit(() => { a.lookSel().fx.hue = 0.4; a.lookSel().fx.kaleido = 4; }); a.renderPanel(); return s.id; });
+  if (await page.evaluate(() => window.__lumamap.bigLayout())) await page.locator("#panelBody button", { hasText: "📌 Guardar en la mesa" }).click();
+  else await page.evaluate(() => window.__lumamap.actions.saveLookToCell());
+  const cell = await page.evaluate((sid) => window.__lumamap.S.project.settings.deck.cells[sid][0], sid);
+  assert.ok(cell.saved && cell.fx.hue === 0.4 && cell.fx.kaleido === 4 && cell.fx.blur === undefined, JSON.stringify(cell));
+  // Se cambian los efectos; al lanzar la casilla vuelven los guardados
+  await page.evaluate(() => { const a = window.__lumamap; a.edit(() => { a.lookSel().fx.hue = 0; a.lookSel().fx.kaleido = 0; }); a.S.project.settings.deck.fade = 0; });
+  await page.evaluate((sid) => window.__lumamap.actions.deckLaunch(sid, 0), sid);
+  await page.waitForFunction(() => { const f = window.__lumamap.lookSel().fx; return f.hue === 0.4 && f.kaleido === 4; });
+  // Un video guardado trae su forma de reproducirse
+  await page.evaluate((sid) => { const a = window.__lumamap; a.S.project.settings.deck.cells[sid][1] = { kind: "color", name: "x", color: "#ff0000" }; }, sid);
+  // Toda la salida: apagón con fundido (ida y vuelta) …
+  await page.evaluate(() => { window.__lumamap.S.master = 0.8; window.__lumamap.actions.fadeBlack(0.2); });
+  await page.waitForFunction(() => window.__lumamap.S.blackout === true);
+  assert.equal(await page.evaluate(() => window.__lumamap.S.master), 0.8, "el brillo vuelve a su sitio por debajo del apagón");
+  await page.evaluate(() => window.__lumamap.actions.fadeBlack(0.2));
+  await page.waitForFunction(() => !window.__lumamap.S.blackout && Math.abs(window.__lumamap.S.master - 0.8) < 1e-6 && !window.__lumamap.S.blackFading);
+  // … estrobo en todas (y devuelve el de cada pantalla) y un color para todas
+  await page.evaluate(() => { const a = window.__lumamap; a.S.project.settings.screens[2].strobe = 3; a.actions.strobeAll(8); });
+  assert.deepEqual(await page.evaluate(() => [1, 2, 5].map(n => window.__lumamap.S.project.settings.screens[n].strobe)), [8, 8, 8]);
+  await page.evaluate(() => window.__lumamap.actions.strobeAll(0));
+  assert.deepEqual(await page.evaluate(() => [1, 2].map(n => window.__lumamap.S.project.settings.screens[n].strobe)), [0, 3]);
+  if (await page.evaluate(() => window.__lumamap.bigLayout())) {
+    await page.locator("#layerbar select[data-out=fx]").selectOption("bw");
+    assert.deepEqual(await page.evaluate(() => [...new Set(Object.values(window.__lumamap.S.project.settings.screens).map(c => c.fx))]), ["bw"]);
+  }
+  await page.evaluate(() => { const a = window.__lumamap; a.actions.screenFxAll("none"); a.S.project.settings.screens[2].strobe = 0; a.S.master = 1; a.S.project.settings.deck.cells = {}; a.S.project.settings.deck.fade = 0.5; });
 });
 
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));

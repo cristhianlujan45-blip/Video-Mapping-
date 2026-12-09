@@ -7,7 +7,7 @@ import { h, btn, dialog, closeDialog, hint, toast } from "./ui.js";
 import { openExport } from "./panels-export.js";
 
 /** Cambia cuando hay novedades nuevas que enseñar. */
-export const NEWS_REV = "2026-12-09-e";
+export const NEWS_REV = "2026-12-09-f";
 const SEEN_KEY = "lumamap:newsSeen";
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 // ¿Ya se había usado LumaMap en este equipo? Se mira al cargar, antes de que la app guarde nada.
@@ -33,6 +33,8 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["📌 Cada clip recuerda cómo era", "En los ajustes de una capa, «📌 Guardar en la mesa» (o en la mesa, «Lo que se ve ahora»): guarda el contenido con sus efectos y, si es video, su tramo, si va en bucle, una vez o ida y vuelta, al ritmo y la velocidad. Al lanzar la casilla vuelve exactamente igual.", null],
+      ["⬛ Toda la salida a mano", "En la franja de capas: brillo general, «Apagón» con fundido (y vuelve), «⚡ Estrobo» mientras lo mantienes pulsado y un color para todas las pantallas a la vez (blanco y negro, invertir, sepia…). Y en los ajustes de un video, «Cómo se reproduce» sin cambiar de pestaña.", null],
       ["🖼 Marcos y líneas", "Crear → «Marcos y líneas»: Línea, Marco, Ventana (con divisiones) y Marco neón. Lleva las esquinas a las de la pared o la ventana; grosor en píxeles, color, divisiones y brillo en los ajustes. Las líneas se estiran e inclinan por sus extremos amarillos (Mayús: de 15 en 15°).", () => app.openTab("add")],
       ["⤡ Agrandar y achicar sin deformar", "Cada forma tiene un cuadrito «⤡» abajo a la derecha: arrástralo. También Alt + rueda del ratón encima, «＋»/«－» en la barra de arriba o las teclas [ y ]. Los círculos ya no muestran 48 puntos: se mueven y se agrandan enteros (si quieres deformarlos, «Editar sus puntos uno a uno»).", null],
       ["🎛 Nuevo diseño (como Resolume, más fácil)", "En el ordenador: los menús a la izquierda con nombres claros, la vista grande arriba, abajo la franja de «Capas» (una fila por superficie, con su fader y sus casillas de clips: un toque y se proyecta; «▶ 2» lanza la columna 2 en todas a la vez) y a la derecha siempre los ajustes de lo que elijas. En el móvil sigue igual.", null],

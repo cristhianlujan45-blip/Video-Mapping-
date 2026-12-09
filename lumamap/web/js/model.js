@@ -1225,7 +1225,7 @@ export function normalizeProject(json) {
     react: { ...D.react, ...(st.react || {}) },
     output: { ...D.output, ...(st.output || {}), softEdge: { ...D.output.softEdge, ...(st.output?.softEdge || {}) } },
     record: { ...D.record, ...(st.record || {}) },
-    screens: Object.fromEntries(ALL_SCREENS.map(n => [n, { ...defaultScreen(), ...(st.screens?.[n] || {}) }])),
+    screens: Object.fromEntries(ALL_SCREENS.map(n => { const c = { ...defaultScreen(), ...(st.screens?.[n] || {}) }; if (c.strobeKeep != null) { c.strobe = +c.strobeKeep || 0; delete c.strobeKeep; } return [n, c]; })),
     screenCount: Math.max(1, Math.min(MAX_SCREENS, Math.round(+st.screenCount || 0) || 4)),
     sensors: Array.isArray(st.sensors) ? st.sensors : [],
     timers: normalizeTimers(st.timers),

@@ -73,6 +73,8 @@ export async function openDeck(app, pick = null) {
     const media = S.project.media.filter(m => (m.kind === "video" || m.kind === "image" || m.kind === "anim") && !m.pending);
     const catalog = ANIM_LIBRARY.filter(a => a.cat !== "Calibración" && (ui.cat === "Todas" || a.cat === ui.cat));
     return section(`Casilla ${p.col + 1} de «${surf.name}»`,
+      btn({ label: `📌 Lo que se ve ahora en «${surf.name}» (con sus efectos y cómo se reproduce)`, kind: "block primary", onClick: () => {
+        const col = p.col; if (A.saveLookToCell(p.sid, col) >= 0) { ui.pick = col + 1 < D().cols ? { sid: p.sid, col: col + 1 } : null; draw(); } } }),
       segmented({ options: [["anim", "Animaciones y shaders"], ["media", `Tus videos (${media.length})`], ["color", "Color"]], value: ui.src, small: true, onChange: (v) => { ui.src = v; draw(); } }),
       ui.src === "anim" ? h("div", {},
         h("div", { class: "chips" }, ...["Todas", ...ANIM_CATEGORIES.filter(c => c !== "Calibración")].map(c => h("button", { class: `chip ${ui.cat === c ? "on" : ""}`, onclick: () => { ui.cat = c; draw(); } }, catLabel(c)))),

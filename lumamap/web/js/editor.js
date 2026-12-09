@@ -46,7 +46,7 @@ import { registerNetParams } from "./td/params-net.js";
 import { panelState } from "./mypanel.js";
 import { loadPlugins, getShader } from "./plugins.js";
 import { createLfoClock, newLfo, LFO_SHAPES, LFO_BEATS, SOUND_SHAPES, isSoundShape } from "./lfo.js";
-import { quantizeAt, nextCol } from "./deck.js";
+import { quantizeAt, nextCol, cleanClip } from "./deck.js";
 import { setupQueue, maybeQueue, canConvert, resumePending, cancelJob, IMAGE_CONVERT } from "./convqueue.js";
 import { ParamEngine, describe, applyModList, registerParams } from "./params.js";
 import { DmxEngine } from "./dmx.js";
@@ -705,6 +705,46 @@ A.identifyScreens = (secs = 6) => {
   renderPanel();
 };
 
+/* ---- «Toda la salida» (como la composición de Resolume): para todas las pantallas a la vez ---- */
+let blackFade = 0;
+/** Apagón con fundido: baja a negro en `secs` (y al quitarlo vuelve al brillo de antes). */
+A.fadeBlack = (secs = S.project.settings.deck.fade ?? 0.5) => {
+  cancelAnimationFrame(blackFade);
+  const going = !S.blackout && !S.blackFading;
+  const keep = S.blackKeep ?? S.master ?? 1;
+  if (going) S.blackKeep = S.master;
+  if (!going && S.blackout) { S.blackout = false; S.master = 0; }
+  const from = S.master, to = going ? 0 : keep, t0 = performance.now(), dur = Math.max(0, secs) * 1000;
+  S.blackFading = going;
+  const step = () => {
+    const k = dur ? Math.min(1, (performance.now() - t0) / dur) : 1;
+    S.master = from + (to - from) * k;
+    sendState(true);
+    if (k < 1) { blackFade = requestAnimationFrame(step); return; }
+    if (going) { S.blackout = true; S.master = keep; }
+    S.blackFading = false;
+    if (!going) S.blackKeep = null;
+    sendState(true); updateChrome(); renderBar();
+  };
+  step();
+  renderBar();
+};
+/** Estrobo en todas las pantallas (Hz; 0 = quitar). Recuerda el de cada pantalla para devolverlo. */
+A.strobeAll = (hz) => {
+  const sc = S.project.settings.screens;
+  for (const n of Object.keys(sc)) {
+    if (hz) { if (sc[n].strobeKeep == null) sc[n].strobeKeep = sc[n].strobe || 0; sc[n].strobe = hz; }
+    else { sc[n].strobe = sc[n].strobeKeep ?? 0; delete sc[n].strobeKeep; }
+  }
+  S.strobeAll = hz || 0;
+  changed(); renderBar();
+};
+/** Un efecto de color para todas las pantallas a la vez (blanco y negro, invertir, sepia…). */
+A.screenFxAll = (fx) => {
+  for (const c of Object.values(S.project.settings.screens)) c.fx = fx;
+  changed(); commitSoon(); renderBar();
+};
+
 /* ---- pantallas de salida: encender/apagar, brillo, efecto ---- */
 A.setScreenCfg = (n, patch, live = false) => {
   const sc = S.project.settings.screens[n];
@@ -903,6 +943,43 @@ function deckSource(c) {
   if (c.kind === "color") return { type: "color", color: c.color };
   return { type: "gen", gen: c.gen, color: c.color, color2: c.color2, speed: c.speed ?? 1, scale: c.scale ?? 1 };
 }
+const transportDefault = () => ({ mode: "loop", in: 0, out: 1, beats: 0 });
+/** Lo que se ve ahora en una superficie, como clip de la mesa (con sus efectos y su reproducción). */
+function clipOfLook(sid) {
+  const l = lookOfId(sid), src = l?.source;
+  if (!src) return null;
+  // Solo los efectos que cambian algo (el resto es lo de siempre): el proyecto no crece de más.
+  const D0 = M.DEFAULT_FX(), fx = {};
+  for (const [k, v] of Object.entries(l.fx || {})) if (JSON.stringify(v) !== JSON.stringify(D0[k])) fx[k] = JSON.parse(JSON.stringify(v));
+  if (src.type === "media") {
+    const m = S.project.media.find(x => x.id === src.mediaId);
+    if (!m) return null;
+    return { kind: "media", name: m.name, mediaId: m.id, fx, play: { ...(l.play || transportDefault()) }, rate: l.rate || 1, fit: l.fit, saved: true };
+  }
+  if (src.type === "gen") return { kind: "anim", name: M.GENERATORS.find(g => g.id === src.gen)?.name || "Animación", gen: src.gen, color: src.color, color2: src.color2, speed: src.speed ?? 1, scale: src.scale ?? 1, fx, saved: true };
+  if (src.type === "color") return { kind: "color", name: "Color " + src.color, color: src.color, fx, saved: true };
+  if (src.type === "shader") return { kind: "shader", name: "Shader", shaderId: src.shaderId, params: { ...(src.shaderParams || {}) }, saved: true };
+  return null;
+}
+/**
+ * «📌 Guardar en la mesa»: lo que se ve ahora en la superficie (con sus efectos, su tramo y cómo se
+ * reproduce) va a una casilla: la indicada o la primera vacía de su fila.
+ */
+A.saveLookToCell = (sid = S.sel, col = null) => {
+  const clip = clipOfLook(sid);
+  if (!clip) { toast("Esto no se puede guardar en una casilla (cámara, texto, dibujo…)", "err"); return -1; }
+  const D = S.project.settings.deck;
+  const row = D.cells[sid] || [];
+  if (col == null) { col = 0; while (col < D.cols && row[col]) col++; }
+  if (col >= D.cols) { if (D.cols >= 32) { toast("La fila está llena", "err"); return -1; } D.cols++; }
+  const clean = cleanClip(clip);
+  D.cells[sid] = row; row[col] = clean;
+  for (let i = 0; i < D.cols; i++) if (row[i] === undefined) row[i] = null;
+  deckState.playing[sid] = col;
+  changed({ panel: true }); commit();
+  toast(`📌 Guardado en la casilla ${col + 1}: al lanzarlo vuelve igual (efectos y reproducción)`);
+  return col;
+};
 /** Lanza ya una casilla: entra con el fundido en vivo (sin llenar el deshacer: en directo se lanza mucho). */
 function deckFire(sid, col) {
   const clip = S.project.settings.deck.cells[sid]?.[col];
@@ -910,7 +987,9 @@ function deckFire(sid, col) {
   if (!clip || !l) return false;
   if (clip.kind === "media" && !S.project.media.some(m => m.id === clip.mediaId && !m.pending)) return false;
   if (l.next) vjTake(sid);
-  l.next = { source: { ...M.DEFAULT_SOURCE(), ...deckSource(clip) }, fx: clip.fx ? { ...M.DEFAULT_FX(), ...clip.fx } : null, fit: clip.kind === "media" ? "cover" : null };
+  l.next = { source: { ...M.DEFAULT_SOURCE(), ...deckSource(clip) }, fx: clip.fx ? { ...M.DEFAULT_FX(), ...clip.fx } : null, fit: clip.fit || (clip.kind === "media" ? "cover" : null) };
+  // El clip trae cómo se reproduce (bucle, una vez, ida y vuelta, tramo, al ritmo) y su velocidad.
+  if (clip.kind === "media" && (clip.play || clip.rate)) { l.play = { ...transportDefault(), ...(clip.play || {}) }; l.rate = clip.rate || 1; }
   l.mix = 0; l.fade = null;
   if (clip.kind === "media") A.restartMedia(clip.mediaId);   // como en Resolume: el clip empieza desde su entrada
   clearTimeout(takeTimers.get(sid));
@@ -3068,6 +3147,7 @@ function scaleHandle(s) {
   return { x, y };
 }
 app.scaleHandle = scaleHandle;
+app.sendState = () => sendState(true);
 app.dragKind = () => G?.type || null;   // pruebas
 app.lineRebuild = (s, a, b) => M.rebuildLine(s, a, b);
 /** Extremos de una línea (se arrastran libremente; Mayús = de 15 en 15°). */

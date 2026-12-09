@@ -587,4 +587,15 @@ await test("marcos y líneas: la línea mantiene el grosor al estirarla; círcul
   assert.equal(M.DEFAULT_FX().frameCols, 1);
 });
 
+await test("mesa: el clip recuerda sus efectos, cómo se reproduce, velocidad y encaje; el estrobo de «toda la salida» no queda guardado", async () => {
+  const { cleanClip } = await import("../web/js/deck.js");
+  const c = cleanClip({ kind: "media", mediaId: "m1", name: "V", fx: { hue: 0.3 }, play: { mode: "pingpong", in: 0.9, out: 0.1, beats: 8 }, rate: 99, fit: "contain", saved: true });
+  assert.deepEqual(c.play, { mode: "pingpong", in: 0.1, out: 0.9, beats: 8 });
+  assert.equal(c.rate, 16); assert.equal(c.fit, "contain"); assert.deepEqual(c.fx, { hue: 0.3 }); assert.equal(c.saved, true);
+  assert.equal(cleanClip({ kind: "media", mediaId: "m", fit: "raro" }).fit, undefined);
+  const p = M.createProject("s"); p.settings.screens[1].strobe = 8; p.settings.screens[1].strobeKeep = 2;
+  const n = M.normalizeProject(JSON.parse(JSON.stringify(p)));
+  assert.equal(n.settings.screens[1].strobe, 2); assert.equal(n.settings.screens[1].strobeKeep, undefined);
+});
+
 report();

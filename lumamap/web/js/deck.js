@@ -5,6 +5,8 @@
 // (el lanzamiento espera al siguiente golpe o compás) y el autopiloto avanza solo cada N golpes.
 // Aquí solo están los datos y las reglas; las acciones viven en editor.js y la vista en panels-deck.js.
 
+import { normalizePlay } from "./transport.js";
+
 export const DECK_COLS = 8, DECK_MAX_COLS = 32;
 export const QUANTIZE = [["off", "Al instante"], ["beat", "Al golpe"], ["bar", "Al compás (4)"]];
 export const AUTOPILOT = [[0, "Apagado"], [4, "4 golpes"], [8, "8"], [16, "16"], [32, "32"], [64, "64"]];
@@ -24,6 +26,14 @@ export function cleanClip(c) {
   if (c.kind === "shader") Object.assign(out, { shaderId: s(c.shaderId, 120), params: c.params && typeof c.params === "object" ? c.params : {}, id: s(c.id, 80) });
   if (c.kind === "media") Object.assign(out, { mediaId: s(c.mediaId, 80) });
   if (c.kind === "color") out.color = HEX.test(c.color) ? c.color : "#ffffff";
+  // Lo que el clip recuerda (como en Resolume): sus efectos y, si es video, cómo se reproduce y encaja.
+  if (c.kind !== "anim" && c.kind !== "shader" && c.fx && typeof c.fx === "object") out.fx = c.fx;
+  if (c.kind === "media") {
+    if (c.play) out.play = normalizePlay(c.play);
+    if (Number.isFinite(+c.rate) && +c.rate !== 1) out.rate = Math.max(0.0625, Math.min(16, +c.rate));
+    if (["stretch", "cover", "contain"].includes(c.fit)) out.fit = c.fit;
+  }
+  if (c.saved) out.saved = true;   // guardado desde «lo que se ve ahora»
   return out;
 }
 
