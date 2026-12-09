@@ -2,6 +2,7 @@
 // Contenido de los paneles del editor. Cada panel recibe la API `app`
 // (estado + acciones de editor.js) y devuelve un nodo DOM.
 import * as Updater from "./updater.js";
+import { THEMES, getTheme, applyTheme } from "./theme.js";
 import {
   GENERATORS, ANIM_LIBRARY, ANIM_CATEGORIES, catLabel, FX_LIBRARY, FX_CATEGORIES, fxCatLabel, COLORMAPS, RECORD_QUALITIES, BLEND_MODES, BORDER_ANIMS, AUDIO_TARGETS, AUDIO_BANDS,
   DRAW_TOOLS, DRAW_ANIMS, SHAPES, SHAPE_KEYS, shapeIcon, DEFAULT_FX, lookOf, SCREEN_FX, SENSOR_ACTIONS, sensorThreshold, MOSAIC_LAYOUTS, mosaicGrid,
@@ -713,7 +714,7 @@ const content = {
     if (!s.face3d) wrap.append(shapePicker(app, { title: "🔷 Forma (círculo, corazón, estrella…)", open: false }));
     if (!s.face3d) wrap.append(stackSection(app));
     wrap.append(visualsSection(app));
-    wrap.append(section("🎛 Estudio de shaders", hint("Visuales al ritmo de cada pista, tu propio código (o de Shadertoy), la IA que los escribe y un rack de efectos. «▶ Usar en la superficie» los pone aquí."),
+    wrap.append(section("Estudio de shaders", hint("Visuales al ritmo de cada pista, tu propio código (o de Shadertoy), la IA que los escribe y un rack de efectos. «▶ Usar en la superficie» los pone aquí."),
       btn({ label: "Abrir el estudio", kind: "block primary", onClick: () => app.openStudio?.() })));
     if (src.type === "projector3d") {
       wrap.append(section("Proyector 3D", hint("Esta superficie muestra lo que ve el proyector virtual: colócala a pantalla completa en la salida de ese proyector."),
@@ -1535,50 +1536,54 @@ const menu = {
         item("download", "Exportar archivo .lumamap", A.exportProject, "Incluye videos e imágenes: para copia o para otro equipo"),
         item("upload", "Importar archivo", A.importProject),
         item("screen", `Resolución de salida · ${S.project.width}×${S.project.height}`, A.setResolution),
-        item("save", "Copias de seguridad", () => A.backups(), "Se guarda una copia cada 5 minutos · recuperar una anterior"))),
-      section("2 · Aprender", h("div", { class: "list" },
-        item("ai", "🎓 Modo tutorial: aprende paso a paso", () => app.startTutorial?.(), "Capítulos cortos con actividades: crear un proyecto, formas, contenido, mosaico, proyectar… Funciona sin IA · ocultar, saltar o repetir cuando quieras"),
-        item("info", "✨ Novedades de esta versión", () => app.openNews?.(), "Lo nuevo (nodos y señales como TouchDesigner, exportar a 4K, calibrar con la cámara…) con un botón para ir a cada cosa"),
-        item("help", "Ayuda y atajos", () => A.help()),
-        item("wand", "Todos los comandos", A.palette, "Busca cualquier acción escribiendo · Ctrl+K"),
-        item("help", `🎓 Tutorial guiado: ${tutorialOn() ? "activado" : "desactivado"}`, () => { const on = !tutorialOn(); setTutorial(on, app); toast(on ? "Tutorial activado: consejos la primera vez que abras algo nuevo" : "Tutorial desactivado"); app.renderPanel(); },
-          `Consejos la primera vez que abres algo nuevo (nodos, señales, Mi panel, efectos de cámara) y lecciones paso a paso · toca para ${tutorialOn() ? "desactivarlo" : "activarlo"}`),
-        tutorialOn() ? item("restart", "Volver a ver los consejos", () => { resetTips(); toast("Los consejos saldrán otra vez"); }, "Como la primera vez") : null)),
-      section("3 · Crear", h("div", { class: "list" },
-        item("screen", "🖥 Organizar por pantallas (como Resolume)", () => app.openBoard?.(), "Una columna por pantalla (hasta 16) con botones directos: animación, video, cámara, efecto y forma"),
+        item("restart", "Copias de seguridad", () => A.backups(), "Se guarda una copia cada 5 minutos · recuperar una anterior"))),
+      section("2 · Crear y contenido", h("div", { class: "list" },
+        item("screen", "Organizar por pantallas (como Resolume)", () => app.openBoard?.(), "Una columna por pantalla (hasta 16) con botones directos: animación, video, cámara, efecto y forma"),
         item("folder", "Biblioteca de archivos", () => openMediaLibrary(app), canConvert() ? "Tus videos y fotos · los pesados se convierten solos en segundo plano" : "Tus videos, fotos y GIF"),
         item("gif", "GIF animados", () => A.searchGifs(), "Se buscan solos mientras escribes"),
         item("cube", "Crear objeto 3D («hazme un carro»)", () => A.create3D(), "Escribe qué quieres y proyéctalo, también como holograma"),
         item("body", "Holograma (como Tupac, tul o pirámide)", () => A.hologramWizard(), "Varios proyectores, quita el fondo de la persona solo"),
-        item("wand", "🎛 Estudio de shaders", () => app.openStudio?.(), "25 visuales al ritmo, tu propio GLSL, pegar de Shadertoy, la IA que los escribe y un rack de efectos"),
+        item("wand", "Estudio de shaders", () => app.openStudio?.(), "25 visuales al ritmo, tu propio GLSL, pegar de Shadertoy, la IA que los escribe y un rack de efectos"),
         item("plugin", "Plugins", () => openPlugins(app), "Más efectos, animaciones y shaders ISF (como en Resolume)")),
         toggle({ label: "Optimizar videos al importarlos", hint: (window.LumaDesktop || window.LumaNative)
           ? "Convierte solo lo que hace falta (4K, HEVC, ProRes, bitrate alto…) a un H.264 ligero del tamaño de la salida, con la tarjeta gráfica. Lo que ya es ligero entra al instante."
           : "En la app de Windows y Android los videos pesados se convierten solos al importarlos.",
           value: app.autoOptimize(), onChange: (v) => app.setAutoOptimize(v) })),
-      section("4 · Grabar y capturar", h("div", { class: "list" },
+      section("3 · Grabar y capturar", h("div", { class: "list" },
         item("camera", S.rec ? "Detener grabación" : "Grabar video de la salida", A.record, "Guarda el show en video (con la música si el micrófono está activo) · Ctrl+R"),
         item("photo", "Capturar imagen de la salida", A.snapshot, "PNG a la resolución de salida"))),
-      section("Conexiones", h("div", { class: "list" },
-        item("camera", "📷 Conectar cámaras (USB, externas, Wi-Fi / IP)", () => openCameraConnect(app), "Webcams y capturadoras USB, el móvil por Wi-Fi o cable y cámaras de red por su dirección"),
+      section("4 · Conexiones", h("div", { class: "list" },
+        item("camera", "Conectar cámaras (USB, externas, Wi-Fi / IP)", () => openCameraConnect(app), "Webcams y capturadoras USB, el móvil por Wi-Fi o cable y cámaras de red por su dirección"),
         item("camera", "Móvil o cámara para lo interactivo", () => openPhoneCam(app), window.LumaDesktop ? "Android por cable USB (se activa solo), o cualquier móvil por Wi-Fi" : "Cualquier móvil por Wi-Fi"),
         item("midi", "Conectar controlador MIDI", () => { A.midi(); if (S.pro) app.openTab("control"); }, S.pro ? "Asigna cualquier control con clic derecho → Aprender" : "Activa el Modo profesional para asignar knobs y faders"),
         item("live", "Control desde el móvil y OSC", () => A.remoteInfo(), "Maneja el show desde el navegador del teléfono o desde una mesa OSC"))),
-      section("Referencia para dibujar formas",
+      section("5 · Apariencia",
+        hint("El color de la interfaz. No cambia lo que se proyecta."),
+        h("div", { class: "themes" }, ...THEMES.map(t => h("button", { class: `theme ${getTheme() === t.id ? "on" : ""}`, "data-theme": t.id, onclick: () => { applyTheme(t.id); app.renderPanel(); toast(`Tema «${t.name}»`); } },
+          h("span", { class: "tsw" }, ...t.sw.map(c => h("i", { style: { background: c } }))), h("b", {}, t.name), h("small", {}, t.desc))))),
+      section("6 · Modo profesional",
+        toggle({ label: S.pro ? "Modo profesional (activado)" : "Modo profesional", hint: "Todo lo de siempre (Escenas y show, 3D, Luces, Interactivo, Asistente…) está en los dos modos. El profesional solo añade lo técnico:", value: S.pro, onChange: (v) => app.setPro(v) }),
+        h("div", { class: "promodes" },
+          ...[["tracking", "Tracking", "cuerpo, manos, zonas y reglas"], ["knob", "Control", "MIDI, OSC, macros y monitor"], ["gauge", "Rendimiento", "FPS, GPU y fotogramas perdidos"], ["light", "Luces completas", "DMX, Art-Net, sACN y pixel map a mano"]]
+            .map(([ic, t, d]) => h("div", { class: `promode ${S.pro ? "on" : ""}` }, h("span", { html: icon(ic) }), h("b", {}, t), h("small", {}, d), h("i", {}, "PRO"))))),
+      section("7 · Foto de referencia para dibujar",
         hint("Una foto de la pared tomada desde el proyector ayuda a trazar las formas. Solo se ve en el editor."),
         row(btn({ label: S.ref.url ? "Cambiar foto" : "Foto de la pared", ic: "photo", kind: "wide", onClick: A.refPhoto }),
           btn({ label: S.ref.camera ? "Cámara: sí" : "Cámara en vivo", ic: "camera", kind: `wide ${S.ref.camera ? "on" : ""}`, onClick: () => A.refCamera(!S.ref.camera) })),
         S.ref.url || S.ref.camera ? h("div", {},
           slider({ label: "Opacidad de la referencia", min: 0.05, max: 1, value: S.ref.opacity, def: 0.5, fmt: pct, onInput: (v) => { S.ref.opacity = v; } }),
           btn({ label: "Quitar referencia", kind: "block", onClick: A.refClear })) : null),
-      section("Modo profesional",
-        toggle({ label: S.pro ? "Modo profesional (activado)" : "Modo profesional", hint: "Todo lo de siempre (Escenas y show, 3D, Luces, Interactivo, Asistente…) está en los dos modos. El profesional solo añade lo técnico:", value: S.pro, onChange: (v) => app.setPro(v) }),
-        h("div", { class: "promodes" },
-          ...[["tracking", "Tracking", "cuerpo, manos, zonas y reglas"], ["knob", "Control", "MIDI, OSC, macros y monitor"], ["gauge", "Rendimiento", "FPS, GPU y fotogramas perdidos"], ["light", "Luces completas", "DMX, Art-Net, sACN y pixel map a mano"]]
-            .map(([ic, t, d]) => h("div", { class: `promode ${S.pro ? "on" : ""}` }, h("span", { html: icon(ic) }), h("b", {}, t), h("small", {}, d), h("i", {}, "PRO"))))),
-      section("Sistema y actualizaciones", h("div", { class: "list" },
+      section("8 · Aprender y ayuda", h("div", { class: "list" },
+        item("help", "Modo tutorial: aprende paso a paso", () => app.startTutorial?.(), "Capítulos cortos con actividades: crear un proyecto, formas, contenido, mosaico, proyectar… Funciona sin IA · ocultar, saltar o repetir cuando quieras"),
+        item("ai", "Novedades de esta versión", () => app.openNews?.(), "Lo nuevo (nodos y señales como TouchDesigner, exportar a 4K, calibrar con la cámara…) con un botón para ir a cada cosa"),
+        item("help", "Ayuda y atajos", () => A.help()),
+        item("wand", "Todos los comandos", A.palette, "Busca cualquier acción escribiendo · Ctrl+K"),
+        item("info", `Consejos la primera vez: ${tutorialOn() ? "activados" : "desactivados"}`, () => { const on = !tutorialOn(); setTutorial(on, app); toast(on ? "Tutorial activado: consejos la primera vez que abras algo nuevo" : "Tutorial desactivado"); app.renderPanel(); },
+          `Consejos la primera vez que abres algo nuevo (nodos, señales, Mi panel, efectos de cámara) y lecciones paso a paso · toca para ${tutorialOn() ? "desactivarlo" : "activarlo"}`),
+        tutorialOn() ? item("restart", "Volver a ver los consejos", () => { resetTips(); toast("Los consejos saldrán otra vez"); }, "Como la primera vez") : null)),
+      section("9 · Sistema y actualizaciones", h("div", { class: "list" },
         item("gauge", "Prueba de velocidad", () => A.speedTest(), "Mide este equipo y elige la calidad para que todo vaya fluido"),
-        item("ai", "🤖 Conectar un agente de IA (MCP)", () => import("./agent-connect.js").then(m => m.openAgentConnect(app)), "Claude Code, Cursor o Claude Desktop manejan LumaMap: construyen redes, ponen efectos y miran el resultado"),
+        item("ai", "Conectar un agente de IA (MCP)", () => import("./agent-connect.js").then(m => m.openAgentConnect(app)), "Claude Code, Cursor o Claude Desktop manejan LumaMap: construyen redes, ponen efectos y miran el resultado"),
         window.LumaDesktop ? item("gauge", "Analizar el equipo y calidad", () => A.hardwareProfile(false), "GPU, CPU, pantallas, cámaras y códecs por hardware") : null,
         app.updateInfo?.canRollback ? item("undo", "Volver a la versión anterior", () => A.rollbackUpdate(), "Restaura la versión instalada antes de la última actualización") : null,
         window.LumaDesktop?.repairInstall ? item("restart", "Reparar instalación", () => A.repairInstall(), "Reinstala esta versión sin tocar tus proyectos") : null,
@@ -1623,10 +1628,10 @@ const inspect = {
     if (!s) return h("div", { class: "inspect" },
       hint("Elige una capa abajo (o toca una superficie en la vista) para ver aquí sus ajustes."),
       h("div", { class: "inspquick" },
-        btn({ label: "＋ Pared o pantalla", ic: "plus", kind: "primary block", onClick: () => app.openTab("add") }),
-        btn({ label: "🎬 Subir video o foto", kind: "block", onClick: () => A.importMedia("new") }),
-        btn({ label: "✨ Animaciones", kind: "block", onClick: () => app.openTab("anim") }),
-        btn({ label: "📽 Proyectar", kind: "block", onClick: () => app.openTab("output") })));
+        btn({ label: "Pared o pantalla", ic: "plus", kind: "primary block", onClick: () => app.openTab("add") }),
+        btn({ label: "Subir video o foto", ic: "upload", kind: "block", onClick: () => A.importMedia("new") }),
+        btn({ label: "Animaciones", ic: "wand", kind: "block", onClick: () => app.openTab("anim") }),
+        btn({ label: "Proyectar", ic: "project", kind: "block", onClick: () => app.openTab("output") })));
     const look = app.lookSel(), n = app.selIds?.().length || 1;
     const g = s.group && (S.project.groups || []).find(x => x.id === s.group);
     return h("div", { class: "inspect" },

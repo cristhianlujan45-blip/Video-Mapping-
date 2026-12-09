@@ -79,6 +79,9 @@ const P = {
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4.5-4.5"/>',
   gif: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 10H6.5v4H8v-1.5M11 10v4M14 14v-4h2.5M14 12h2"/>',
   shuffle: '<path d="M3 7h3.5c4 0 6 10 10 10H21M3 17h3.5c1.6 0 2.8-1.6 3.9-3.6M14 8.5c.8-.9 1.6-1.5 2.5-1.5H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/>',
+  school: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/><path d="M22 9v6"/>',
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8C10.5 5 7 4.5 7 6.5S10 8 12 8zM12 8c1.5-3 5-3.5 5-1.5S14 8 12 8z"/>',
+  nodes: '<rect x="2.5" y="4" width="6" height="5" rx="1.2"/><rect x="15.5" y="4" width="6" height="5" rx="1.2"/><rect x="9" y="15" width="6" height="5" rx="1.2"/><path d="M8.5 6.5h7M5.5 9v3.5c0 2 1.5 3 3.5 4.5M18.5 9v3.5c0 2-1.5 3-3.5 4.5"/>',
 };
 
 export function icon(name, cls = "") {

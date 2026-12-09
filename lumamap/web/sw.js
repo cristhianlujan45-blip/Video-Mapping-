@@ -1,8 +1,8 @@
 // web/sw.js — caché offline de la app (PWA). Red primero para recibir
 // actualizaciones; si no hay conexión, se sirve la copia guardada.
-const CACHE = "lumamap-v70";
+const CACHE = "lumamap-v71";
 const SHELL = ["./", "index.html", "output.html", "controller.html", "css/app.css", "icon.svg", "manifest.webmanifest",
-  "js/editor.js", "js/panels.js", "js/ui.js", "js/icons.js", "js/model.js", "js/math.js", "js/history.js", "js/store.js",
+  "js/editor.js", "js/theme.js", "js/panels.js", "js/ui.js", "js/icons.js", "js/model.js", "js/math.js", "js/history.js", "js/store.js",
   "js/renderer.js", "js/compose.js", "js/drawing.js", "js/sources.js", "js/audio.js", "js/link.js", "js/overlay.js",
   "js/output.js", "js/thumbs.js", "js/commands.js", "js/updater.js", "js/automap.js", "js/midi.js", "js/remote.js", "js/body.js",
   "js/params.js", "js/panels-pro.js", "js/dmx.js", "js/dmxproto.js", "js/panels-dmx.js",

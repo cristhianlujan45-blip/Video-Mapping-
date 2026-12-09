@@ -7,7 +7,7 @@ import { h, btn, dialog, closeDialog, hint, toast } from "./ui.js";
 import { openExport } from "./panels-export.js";
 
 /** Cambia cuando hay novedades nuevas que enseñar. */
-export const NEWS_REV = "2026-12-09-f";
+export const NEWS_REV = "2026-12-09-g";
 const SEEN_KEY = "lumamap:newsSeen";
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 // ¿Ya se había usado LumaMap en este equipo? Se mira al cargar, antes de que la app guarde nada.
@@ -33,6 +33,7 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["🎨 Diseño nuevo y temas de color", "Interfaz renovada: tonos ónix con oro champán, botones y secciones más claros, cabecera agrupada (Aprender · Herramientas · Edición) y barra lateral por grupos (Crear · Show · Más). En ☰ → «5 · Apariencia» eliges el tema: Champán, Zafiro, Esmeralda o Neón (el de antes). No cambia lo que se proyecta.", () => goToSection(app, "menu", "Apariencia")],
       ["📌 Cada clip recuerda cómo era", "En los ajustes de una capa, «📌 Guardar en la mesa» (o en la mesa, «Lo que se ve ahora»): guarda el contenido con sus efectos y, si es video, su tramo, si va en bucle, una vez o ida y vuelta, al ritmo y la velocidad. Al lanzar la casilla vuelve exactamente igual.", null],
       ["⬛ Toda la salida a mano", "En la franja de capas: brillo general, «Apagón» con fundido (y vuelve), «⚡ Estrobo» mientras lo mantienes pulsado y un color para todas las pantallas a la vez (blanco y negro, invertir, sepia…). Y en los ajustes de un video, «Cómo se reproduce» sin cambiar de pestaña.", null],
       ["🖼 Marcos y líneas", "Crear → «Marcos y líneas»: Línea, Marco, Ventana (con divisiones) y Marco neón. Lleva las esquinas a las de la pared o la ventana; grosor en píxeles, color, divisiones y brillo en los ajustes. Las líneas se estiran e inclinan por sus extremos amarillos (Mayús: de 15 en 15°).", () => app.openTab("add")],
@@ -96,7 +97,7 @@ export function newsItems(app) {
       ["Calibrar el proyector con la cámara", "El proyector muestra franjas, la cámara las ve y tocas cada esquina en la foto: la cruz va sola.", () => goToSection(app, "3d", "Alinear con el proyector real")],
     ]],
     ["🛡 Estabilidad", [
-      ["Se actualiza sola", "La versión nueva se descarga sola y se instala al cerrar LumaMap (Windows) o al salir de la app (Android 12 o más, sin preguntar después de la primera vez). Nunca durante un show. Se puede apagar en ☰ → Ayuda y sistema.", null],
+      ["Se actualiza sola", "La versión nueva se descarga sola y se instala al cerrar LumaMap (Windows) o al salir de la app (Android 12 o más, sin preguntar después de la primera vez). Nunca durante un show. Se puede apagar en ☰ → «Sistema y actualizaciones».", null],
       ["Mallas que no paran el show", "Una superficie con la malla mal formada (de un proyecto viejo o roto) se repara sola al abrirla o al dibujarla, en vez de fallar en cada fotograma.", null],
       ["Protección de la tarjeta gráfica", "Si Windows reinicia el controlador, baja la resolución de los shaders y no se recarga en bucle. En Proyectar → Calidad.", () => goToSection(app, "output", "Calidad y resolución")],
     ]],

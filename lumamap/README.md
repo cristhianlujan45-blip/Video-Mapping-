@@ -280,6 +280,7 @@ GPU muestra «no disponible» si Windows no lo expone.
   píxeles, color, divisiones, brillo y animación del borde. Las líneas se estiran e inclinan por sus
   extremos (Mayús: de 15 en 15°). Para cualquier forma, el cuadrito **⤡** (o Alt + rueda, «＋/－»,
   teclas [ y ]) agranda o achica sin deformar; los círculos se mueven enteros (sin 48 puntos sueltos).
+- **Diseño elegante y temas de color**: interfaz ónix con oro champán, cabecera agrupada (Aprender · Herramientas · Edición), barra lateral por grupos (Crear · Show · Más) y menú numerado del 1 al 9. En ☰ → «5 · Apariencia»: Champán, Zafiro, Esmeralda o Neón. Solo cambia la interfaz, no lo que se proyecta.
 - **Diseño tipo Resolume (en el ordenador)**: menús a la izquierda con nombres claros (Crear, Qué se
   ve, Efectos, Forma, Orden, Escenas, En vivo, Música…), vista grande arriba, franja de **Capas** abajo
   (una fila por superficie con fader, ojo y casillas de clips; «▶ n» lanza una columna entera; «Cómo

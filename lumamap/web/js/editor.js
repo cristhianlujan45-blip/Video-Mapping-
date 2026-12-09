@@ -1,6 +1,8 @@
 // web/js/editor.js
 // Editor táctil de LumaMap: estado, gestos sobre el escenario, proyección,
 // archivos, audio, MIDI y bucle de render. Los paneles están en panels.js.
+import { applyTheme } from "./theme.js";
+applyTheme();
 import * as M from "./model.js";
 import * as Store from "./store.js";
 import { TrackEngine } from "./tracks.js";
@@ -3468,17 +3470,17 @@ A.nudge = nudge; A.cyclePoint = cyclePoint;
    ====================================================================== */
 function buildChrome() {
   const set = (act, ic) => { const b = document.querySelector(`[data-act="${act}"]`); if (b) b.innerHTML = icon(ic); };
-  set("menu", "menu"); set("undo", "undo"); set("redo", "redo"); set("play", "pause"); set("palette", "wand");
+  set("menu", "menu"); set("undo", "undo"); set("redo", "redo"); set("play", "pause"); set("palette", "search");
   const nb = document.querySelector('[data-act="next"]');
   if (nb) nb.innerHTML = icon("ai") + "<span>¿Qué hago ahora?</span>";
   const gb = document.querySelector('[data-act="gif"]');
   if (gb) gb.innerHTML = icon("gif") + "<span>GIF</span>";
   const ndb = document.querySelector('[data-act="nodes"]');
-  if (ndb) ndb.innerHTML = icon("layers") + "<span>Nodos</span>";
+  if (ndb) ndb.innerHTML = icon("nodes") + "<span>Nodos</span>";
   const nwb = document.querySelector('[data-act="news"]');
-  if (nwb) nwb.innerHTML = "✨<span>Novedades</span>";
+  if (nwb) nwb.innerHTML = icon("gift") + "<span>Novedades</span>";
   const tub = document.querySelector('[data-act="tutorial"]');
-  if (tub) tub.innerHTML = "🎓<span>Tutorial</span>";
+  if (tub) tub.innerHTML = icon("school") + "<span>Tutorial</span>";
   document.querySelectorAll("#top [data-act]").forEach(b => b.addEventListener("click", () => {
     const a = b.dataset.act;
     if (a === "menu") openTab("menu");
@@ -3516,6 +3518,10 @@ function dockSlots() {
   if (w < 1000 || hgt < 520) return 8;              // teléfono tumbado o tableta pequeña
   return Infinity;                                  // escritorio: todas
 }
+/** Grupo de cada pestaña en la barra lateral del escritorio. */
+const DOCK_GROUPS = { add: "Crear", content: "Crear", fx: "Crear", shape: "Crear", layers: "Crear",
+  scenes: "Show", live: "Show", audio: "Show", interactive: "Show", lights: "Show" };
+const dockGroup = (id) => DOCK_GROUPS[id] || "Más";
 const visibleTabs = () => TABS.filter(t => !(t.pro && !S.pro) && t.dock !== false);
 function buildDock() {
   const dock = $("#dock");
@@ -3523,8 +3529,11 @@ function buildDock() {
   const tabs = visibleTabs(), slots = dockSlots();
   const shown = tabs.length > slots ? tabs.slice(0, slots - 1) : tabs;
   const more = tabs.length > slots ? tabs.slice(slots - 1) : [];
+  let grp = null;
   for (const t of shown) {
-    const b = h("button", { dataset: { tab: t.id }, class: t.pro ? "pro" : "", onclick: () => openTab(t.id) });
+    const g = dockGroup(t.id);
+    if (slots === Infinity && g !== grp) { grp = g; dock.append(h("i", { class: "dockgrp", "aria-hidden": "true" }, g)); }
+    const b = h("button", { dataset: { tab: t.id }, class: t.pro ? "pro" : "", title: t.label, onclick: () => openTab(t.id) });
     b.innerHTML = icon(t.ic) + `<span>${t.label}</span>`;
     dock.append(b);
   }

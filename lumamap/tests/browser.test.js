@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -3384,6 +3384,36 @@ await test("Mesa y toda la salida: «📌 Guardar en la mesa» recuerda los efec
     assert.deepEqual(await page.evaluate(() => [...new Set(Object.values(window.__lumamap.S.project.settings.screens).map(c => c.fx))]), ["bw"]);
   }
   await page.evaluate(() => { const a = window.__lumamap; a.actions.screenFxAll("none"); a.S.project.settings.screens[2].strobe = 0; a.S.master = 1; a.S.project.settings.deck.cells = {}; a.S.project.settings.deck.fade = 0.5; });
+});
+
+await test("Diseño lujoso: temas de color en el menú (se recuerdan), cabecera agrupada y barra lateral por grupos", async () => {
+  await page.evaluate(() => { const a = window.__lumamap; if (a.S.tab === "menu") a.openTab(null); });
+  // Cabecera: tres grupos con sus botones y sin emojis sueltos.
+  assert.equal(await page.locator("#top .tgrp").count(), 3);
+  assert.equal(await page.locator('#top .tgrp [data-act="tutorial"] svg').count(), 1);
+  assert.equal(await page.locator('#top .tgrp [data-act="news"] svg').count(), 1);
+  // Barra lateral del escritorio: títulos de grupo antes de sus pestañas.
+  const grps = await page.locator("#dock .dockgrp").allTextContents();
+  assert.deepEqual(grps.slice(0, 2), ["Crear", "Show"]);
+  // Tema por defecto: Champán (sin atributo) con el oro como acento.
+  const acc = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--acc").trim());
+  assert.equal(await acc(), "#d9b36c");
+  await page.evaluate(() => window.__lumamap.openTab("menu"));
+  const sec = page.locator("#panelBody .sec", { hasText: "Apariencia" });
+  await sec.waitFor();
+  assert.equal(await sec.locator(".theme").count(), 4);
+  await sec.locator('.theme[data-theme="zafiro"]').click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "zafiro");
+  assert.equal(await acc(), "#8fb8ff");
+  assert.equal(await page.evaluate(() => localStorage.getItem("lumamap:theme")), "zafiro");
+  assert.ok(await page.locator('#panelBody .theme.on[data-theme="zafiro"]').count(), "marcado");
+  await page.locator('#panelBody .theme[data-theme="champan"]').click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), undefined);
+  assert.equal(await acc(), "#d9b36c");
+  // El menú está numerado del 1 al 9, en orden.
+  const nums = (await page.locator("#panelBody > div > .sec > h3").allTextContents()).map(t => parseInt(t)).filter(n => n);
+  assert.deepEqual(nums, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  await page.evaluate(() => window.__lumamap.openTab(null));
 });
 
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));
