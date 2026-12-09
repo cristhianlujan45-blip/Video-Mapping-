@@ -3,8 +3,9 @@
 // (estado + acciones de editor.js) y devuelve un nodo DOM.
 import * as Updater from "./updater.js";
 import {
-  GENERATORS, ANIM_LIBRARY, ANIM_CATEGORIES, catLabel, FX_LIBRARY, FX_CATEGORIES, COLORMAPS, RECORD_QUALITIES, BLEND_MODES, BORDER_ANIMS, AUDIO_TARGETS, AUDIO_BANDS,
+  GENERATORS, ANIM_LIBRARY, ANIM_CATEGORIES, catLabel, FX_LIBRARY, FX_CATEGORIES, fxCatLabel, COLORMAPS, RECORD_QUALITIES, BLEND_MODES, BORDER_ANIMS, AUDIO_TARGETS, AUDIO_BANDS,
   DRAW_TOOLS, DRAW_ANIMS, SHAPES, SHAPE_KEYS, shapeIcon, DEFAULT_FX, lookOf, SCREEN_FX, SENSOR_ACTIONS, sensorThreshold, MOSAIC_LAYOUTS, mosaicGrid,
+  MAX_SCREENS, screenNums, screenCount,
 } from "./model.js";
 import { openMediaLibrary } from "./panels-library.js";
 import { getShader } from "./plugins.js";
@@ -31,7 +32,7 @@ import { timersSection } from "./panels-timers.js";
 import { controllersSection } from "./panels-controllers.js";
 import { STYLES } from "./renderer.js";
 import { ANALOG_KEYS, PHOSPHOR_TYPES, SLIT_DIRS, FILM_STOCKS } from "./analog.js";
-import { TEXT_ANIMS, listCameras, cameraFacing, setCameraFacing, cameraName } from "./sources.js";
+import { TEXT_ANIMS, listCameras, cameraFacing, setCameraFacing, cameraName, mainCamera, setMainCamera } from "./sources.js";
 import { BODY_MODES, SENSOR_ZONES, bodyTracker } from "./body.js";
 import { PRO_PANELS, PRO_TABS } from "./panels-pro.js";
 import { DMX_PANELS, DMX_TABS } from "./panels-dmx.js";
@@ -296,14 +297,38 @@ function rotateFitSection(app) {
     btn({ label: "Pantalla completa (un toque)", ic: "fit", kind: "block primary", onClick: A.fillFrame }));
 }
 
+/** Qué micrófono escucha la música: el del equipo, uno USB, la interfaz de audio, «Mezcla estéreo»… */
+function micPicker(app, au) {
+  const sel = h("select", { class: "sel", "aria-label": "Micrófono" }, h("option", { value: "" }, "🎤 Micrófono predeterminado del equipo"));
+  const fill = async () => {
+    let list = [];
+    try { list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications"); } catch {}
+    sel.replaceChildren(h("option", { value: "" }, "🎤 Micrófono predeterminado del equipo"),
+      ...list.map((d, i) => h("option", { value: d.deviceId }, (/stereo|estéreo|mix|loopback|cable/i.test(d.label) ? "🔁 " : "🎤 ") + (d.label || "Entrada de audio " + (i + 1)))));
+    if (au.device && !list.some(d => d.deviceId === au.device)) sel.append(h("option", { value: au.device }, "Micrófono no conectado"));
+    sel.value = au.device || "";
+  };
+  fill();
+  sel.addEventListener("change", async () => {
+    try { await au.setDevice(sel.value); toast(au.active ? "Escuchando por la entrada elegida" : "Entrada elegida: enciende el micrófono"); }
+    catch (e) { toast("No se pudo usar esa entrada: " + e.message, "err"); }
+    app.renderPanel();
+  });
+  return h("div", { class: "micpick" }, h("div", { class: "lbl" }, "Entrada de sonido"), sel);
+}
+
 /* ---------------------------------------------------------------- En vivo */
 /** Selector de cámara: la predeterminada, USB/externas, el móvil o una cámara Wi-Fi / IP. */
-function cameraPicker(app, value, onChange) {
-  const sel = h("select", { class: "sel", "aria-label": "Cámara" }, h("option", { value: "" }, "Predeterminada del equipo"));
+function cameraPicker(app, value, onChange0) {
+  // La primera cámara concreta que se elige (USB, externa, móvil, Wi-Fi) pasa a ser la principal:
+  // así también la usan los efectos de cámara, Interactivo, sensores y tracking.
+  const onChange = (id) => { if (id && !mainCamera()) { setMainCamera(id); toast("⭐ También es la cámara principal: la usan todas las funciones de cámara"); } onChange0(id); };
+  const mainOpt = (list = []) => { const m = mainCamera(), c = list.find(x => x.id === m); return h("option", { value: "" }, m ? `⭐ Cámara principal${c ? ": " + cameraName(c) : ""}` : "Predeterminada del equipo"); };
+  const sel = h("select", { class: "sel", "aria-label": "Cámara" }, mainOpt());
   sel.value = value;
   sel.addEventListener("change", () => onChange(sel.value));
   const fill = () => listCameras().then((list) => {
-    sel.replaceChildren(h("option", { value: "" }, "Predeterminada del equipo"));
+    sel.replaceChildren(mainOpt(list));
     list.forEach((c) => sel.append(h("option", { value: c.id }, (c.kind === "ip" ? "📡 " : c.kind === "phone" ? "📱 " : "📷 ") + cameraName(c))));
     if (value && !list.some(c => c.id === value)) sel.append(h("option", { value }, "Cámara no conectada"));
     sel.value = value;
@@ -315,7 +340,8 @@ function cameraPicker(app, value, onChange) {
     h("div", { class: "lbl" }, "Cámara: USB, externa, capturadora HDMI, el móvil o Wi-Fi / IP"), sel,
     row(btn({ label: "🔄 Buscar cámaras", kind: "wide", title: "Enchufa la cámara USB y pulsa aquí", onClick: async () => { const ok = await revealCameras(); await fill(); toast(ok ? "Lista de cámaras actualizada" : "Permite el acceso a la cámara para ver sus nombres", ok ? "" : "err"); } }),
       btn({ label: "＋ Conectar cámara", kind: "wide primary", title: "USB, el móvil por Wi-Fi o cable, o una cámara Wi-Fi / IP", onClick: () => openCameraConnect(app, { current: value, onPick: (id) => { onChange(id); app.renderPanel(); } }) })),
-    !value && touch ? segmented({ options: [["environment", "Trasera"], ["user", "Frontal"]], value: cameraFacing(), small: true, onChange: (v) => { setCameraFacing(v); app.renderPanel(); } }) : null);
+    value && value !== mainCamera() ? btn({ label: "⭐ Usar esta cámara para todo (principal)", kind: "block", title: "Contenido → Cámara, efectos de cámara, Interactivo, sensores y tracking usarán esta cámara", onClick: () => { setMainCamera(value); toast("⭐ Cámara principal cambiada"); app.renderPanel(); } }) : null,
+    !value && !mainCamera() && touch ? segmented({ options: [["environment", "Trasera"], ["user", "Frontal"]], value: cameraFacing(), small: true, onChange: (v) => { setCameraFacing(v); app.renderPanel(); } }) : null);
 }
 
 /** Miniatura de un contenido (para las cubiertas A / B del mezclador). */
@@ -349,7 +375,7 @@ function pickNext(app, id) {
   dialog({ title: "Siguiente para «" + (app.S.project.surfaces.find(x => x.id === id)?.name || "") + "»", content, wide: true, buttons: [] });
 }
 
-const SCREEN_OPTS = [[0, "Todas"], [1, "P1"], [2, "P2"], [3, "P3"], [4, "P4"]];
+const screenOpts = (P) => [[0, "Todas"], ...screenNums(P).map(n => [n, "P" + n])];
 
 const live = {
   title: () => "En vivo",
@@ -359,8 +385,9 @@ const live = {
     if (!P.surfaces.length) return needSelection(app, "Añade superficies (una por pantalla o zona) y aquí podrás poner una animación distinta en cada una y mezclarlas en vivo.");
     // Tres formas de tocar en directo, cada una en su pestaña (antes competían en la misma lista):
     // mezcla A/B por superficie, la mesa de clips (como Resolume) y el VJ automático; y lo demás aparte.
-    const sub = LIVE_SUBS.some(x => x[0] === S.liveSub) ? S.liveSub : "mix";
+    const sub = LIVE_SUBS.some(x => x[0] === S.liveSub) ? S.liveSub : screensInUse(app) >= 2 ? "screens" : "mix";
     wrap.append(h("div", { class: "livesubs" }, segmented({ options: LIVE_SUBS, value: sub, onChange: (v) => { S.liveSub = v; app.renderPanel(); } })));
+    if (sub === "screens") { wrap.append(screensBoard(app)); return wrap; }
     if (sub === "clips") { wrap.append(hint("Lanza clips como en Resolume: cada fila es una superficie, cada columna una escena de clips."), deckSection(app)); return wrap; }
     if (sub === "vj") { wrap.append(hint("El VJ automático mezcla solo al ritmo de la música con «Mi set»."), vjSection(app)); return wrap; }
     if (sub === "more") { liveMore(app, wrap); return wrap; }
@@ -374,19 +401,19 @@ const live = {
       h("div", { class: "lbl" }, "Mezcla automática al ritmo (cambia sola cada N golpes)"),
       segmented({ options: [[0, "No"], [4, "4"], [8, "8"], [16, "16"], [32, "32"]], value: S.autoMix || 0, small: true, onChange: (v) => A.setAutoMix(v) }),
       P.surfaces.some(x => x.screen) ? h("div", {}, h("div", { class: "lbl" }, "Ver en el editor"),
-        segmented({ options: SCREEN_OPTS, value: S.viewScreen || 0, small: true, onChange: (v) => A.setViewScreen(v) })) : null));
+        segmented({ options: screenOpts(P), value: S.viewScreen || 0, small: true, cols: Math.min(9, screenCount(P) + 1), onChange: (v) => A.setViewScreen(v) })) : null));
     liveCards(app, wrap);
     return wrap;
   },
 };
-const LIVE_SUBS = [["mix", "🎚 Mezcla A/B"], ["clips", "🎛 Mesa de clips"], ["vj", "🤖 VJ automático"], ["more", "⚙ Pantallas y más"]];
+const LIVE_SUBS = [["screens", "🖥 Por pantalla"], ["mix", "🎚 Mezcla A/B"], ["clips", "🎛 Mesa de clips"], ["vj", "🤖 VJ automático"], ["more", "⚙ Pantallas y más"]];
 
 /** «Pantallas y más»: encender/apagar salidas, tiempos, mandos y sensores. */
 function liveMore(app, wrap) {
     const A = app.actions, S = app.S, P = S.project;
     // Pantallas de salida: encender / apagar, brillo, estrobo y efecto de cada una.
     const scr = h("div", { class: "screens" });
-    for (const n of [1, 2, 3, 4]) {
+    for (const n of screenNums(P)) {
       const c = P.settings.screens[n];
       const used = P.surfaces.filter(x => (x.screen || 0) === n).length;
       scr.append(h("div", { class: `screencard ${c.on ? "" : "off"}` },
@@ -399,12 +426,13 @@ function liveMore(app, wrap) {
         (() => { const sel = h("select", { class: "sel" }, ...SCREEN_FX.map(([v, l]) => { const o = h("option", { value: v }, l); if (v === c.fx) o.selected = true; return o; }));
           sel.addEventListener("change", () => A.setScreenCfg(n, { fx: sel.value })); return sel; })(),
         window.LumaNative
-          ? (n === 1 ? btn({ label: S.output === "native" ? "Proyectando por HDMI" : "Proyectar por HDMI", ic: "project", kind: "block", onClick: A.projectExternal }) : hint("En Android sale una pantalla externa (P1); P2-P4 se usan desde Windows o el navegador."))
+          ? (n === 1 ? btn({ label: S.output === "native" ? "Proyectando por HDMI" : "Proyectar por HDMI", ic: "project", kind: "block", onClick: A.projectExternal }) : hint("En Android sale una pantalla externa (P1); las demás se usan desde Windows o el navegador."))
           : btn({ label: "Abrir ventana", ic: "screen", kind: "block", onClick: () => A.openWindow(n) })));
     }
     wrap.append(fold("Pantallas: encender, apagar y efectos", false,
-      hint("Cada salida (P1 = proyector principal / HDMI del móvil; P2-P4 = otras ventanas o monitores) se controla por separado."),
+      hint(`Cada salida (P1 = proyector principal / HDMI del móvil; P2, P3… = otras ventanas, monitores o casillas del mosaico) se controla por separado. Hasta ${MAX_SCREENS} pantallas.`),
       row(btn({ label: "Encender todas", kind: "wide", onClick: () => A.allScreens(true) }), btn({ label: "Apagar todas", kind: "wide danger", onClick: () => A.allScreens(false) })),
+      screenCountRow(app),
       scr));
     wrap.append(fold("⏱ Encender y apagar por tiempos", true,
       hint("Sincroniza pantallas y superficies o pon tú los tiempos: «a los 0:05 se enciende la Pantalla 2»."),
@@ -443,6 +471,129 @@ function liveMore(app, wrap) {
       btn({ label: "Añadir sensor", ic: "plus", kind: "block", onClick: A.addSensor })));
 }
 
+/* ------------------------------------------------ Por pantalla (como Resolume) */
+/**
+ * Todo el show de un vistazo: una columna por pantalla (P1, P2… hasta 16) con sus superficies, y en
+ * cada superficie botones directos para cambiar la animación, el video, la cámara, el efecto o la
+ * forma, sin ir de pestaña en pestaña. Cada botón abre su selector encima y vuelve aquí.
+ */
+export function screensBoard(app) {
+  const S = app.S, A = app.actions, P = S.project;
+  const shared = P.surfaces.filter(x => !x.screen);
+  const nums = screenNums(P);
+  const board = h("div", { class: "sboard" });
+  const column = (n) => {
+    const mine = n ? P.surfaces.filter(x => x.screen === n) : shared;
+    const c = n ? P.settings.screens[n] : null;
+    const fxSel = c ? (() => { const sel = h("select", { class: "sel mini", title: "Efecto de color de toda la pantalla" }, ...SCREEN_FX.map(([v, l]) => { const o = h("option", { value: v }, l); if (v === c.fx) o.selected = true; return o; }));
+      sel.addEventListener("change", () => A.setScreenCfg(n, { fx: sel.value })); return sel; })() : null;
+    return h("div", { class: `scol ${c && !c.on ? "off" : ""} ${(S.viewScreen || 0) === n ? "on" : ""}`, "data-screen": n },
+      h("div", { class: "scolhead" },
+        h("button", { class: "scolname", title: n ? `Editar solo P${n} en el lienzo` : "Ver todas las pantallas juntas", onclick: () => A.setViewScreen(n) }, n ? "P" + n : "Todas"),
+        h("small", {}, n ? (mine.length ? `${mine.length} sup.` : "vacía") : "salen en todas"),
+        c ? btn({ label: c.on ? "ON" : "OFF", kind: c.on ? "primary" : "danger", title: c.on ? "Apagar esta pantalla" : "Encender esta pantalla", onClick: () => A.setScreenCfg(n, { on: !c.on }) }) : null),
+      c ? h("div", { class: "scolscr" }, slider({ label: "Brillo", min: 0, max: 1, value: c.master ?? 1, def: 1, fmt: pct, onInput: (v) => A.setScreenCfg(n, { master: v }, true), param: `screen/${n}/master` }), fxSel) : null,
+      ...mine.map(s => boardCard(app, s, nums)),
+      n ? h("div", { class: "scoladd" },
+        btn({ label: mine.length ? "＋ Superficie" : "＋ Poner contenido", kind: "wide", title: `Añade una superficie que sale solo en P${n}`, onClick: () => boardAdd(app, n, "rect") }),
+        btn({ label: "🔷", kind: "icon", title: `Añadir una forma (círculo, estrella…) en P${n}`, onClick: () => boardShapeDialog(app, null, n) })) : null);
+  };
+  if (shared.length) board.append(column(0));
+  for (const n of nums) board.append(column(n));
+  if (nums.length < MAX_SCREENS) board.append(h("button", { class: "scol scolnew", title: `Añadir la pantalla P${nums.length + 1}`, onclick: () => { A.setScreenCount(nums.length + 1); app.renderPanel(); } }, h("strong", {}, "＋"), h("span", {}, `Añadir pantalla P${nums.length + 1}`)));
+  return h("div", {},
+    hint(`Cada columna es una pantalla de salida. Toca los botones de una superficie para cambiar su animación, video, cámara, efecto o forma ahí mismo. Hasta ${MAX_SCREENS} pantallas: con un solo HDMI usa el mosaico (Proyectar → 🧩).`),
+    shared.length && nums.length > 1 ? hint("«Todas»: estas superficies salen en TODAS las pantallas a la vez. Usa «Sale por» para llevarlas a una sola.") : null,
+    board);
+}
+/** Tarjeta de una superficie en el tablero: miniatura + Animación · Video · Cámara · Efecto · Forma. */
+function boardCard(app, s, nums) {
+  const S = app.S, A = app.actions;
+  const look = S.project.scenes.find(x => x.id === S.project.sceneId)?.looks[s.id];
+  if (!look) return null;
+  const t = sourceThumb(app, look.source, look.fx);
+  const th = h("button", { class: "sthumb", title: "Seleccionar en el lienzo", onclick: () => app.select(s.id) });
+  const lazy = typeof t.img === "function";
+  th.innerHTML = (lazy ? `<img alt="">` : t.img ? `<img src="${t.img}" alt="">` : "") + "<span></span>";
+  th.querySelector("span").textContent = t.label;
+  if (lazy) lazyThumb(th.firstChild, t.img, th);
+  const fxOn = Object.entries(look.fx || {}).some(([k, v]) => { const d = DEFAULT_FX()[k]; return d !== undefined && v !== d; });
+  const go = (fn) => () => { app.select(s.id); fn(); };
+  const where = h("select", { class: "sel mini", title: "Por qué pantalla sale" }, h("option", { value: 0 }, "Sale por: todas"), ...nums.map(n => h("option", { value: n }, "Sale por: P" + n)));
+  where.value = String(s.screen || 0);
+  where.addEventListener("change", () => { A.setScreen(s.id, +where.value); app.renderPanel(); });
+  return h("div", { class: `scard ${S.sel === s.id ? "on" : ""} ${look.hidden ? "black" : ""}`, "data-surface": s.id },
+    h("div", { class: "scardhead" }, h("strong", { title: s.name }, s.name),
+      btn({ ic: look.hidden ? "eyeoff" : "eye", kind: "icon", title: look.hidden ? "Mostrar" : "Negro (ocultar)", onClick: () => A.toggleSurfaceBlack(s.id) })),
+    th,
+    h("div", { class: "sacts" },
+      h("button", { title: "Cambiar la animación", onclick: go(() => boardAnimDialog(app, s)) }, "🎞", h("span", {}, "Animación")),
+      h("button", { title: "Poner un video, foto o GIF", onclick: go(() => boardMediaDialog(app, s)) }, "🎬", h("span", {}, "Video")),
+      h("button", { title: "Poner una cámara (USB, externa, móvil o Wi-Fi)", onclick: go(() => boardCameraDialog(app, s)) }, "📷", h("span", {}, "Cámara")),
+      h("button", { class: fxOn ? "on" : "", title: "Elegir un efecto", onclick: go(() => boardFxDialog(app, s)) }, "✨", h("span", {}, "Efecto")),
+      h("button", { title: "Cambiar la forma (círculo, estrella…)", onclick: go(() => boardShapeDialog(app, s)) }, "🔷", h("span", {}, "Forma"))),
+    where);
+}
+/** Añade una superficie (o una forma) que sale solo por la pantalla n. */
+function boardAdd(app, n, kind) {
+  const A = app.actions, P = app.S.project;
+  if (!P.surfaces.some(x => !x.hidden && x.screen === n)) A.editScreen(n);
+  else { A.setViewScreen(n); A.addShape(kind, { big: true }); }
+  app.renderPanel();
+}
+const boardDone = (app) => { closeDialog(); app.renderPanel(); };
+function boardAnimDialog(app, s) {
+  dialog({ title: `🎞 Animación para «${s.name}»`, wide: true, buttons: [{ label: "Cerrar", value: null }],
+    content: animCatalog(app, (a) => { applyAnim(app, a); boardDone(app); }) });
+}
+function boardMediaDialog(app, s) {
+  const A = app.actions, media = app.S.project.media, cur = app.lookSel()?.source;
+  dialog({ title: `🎬 Video, foto o GIF para «${s.name}»`, wide: true, buttons: [{ label: "Cerrar", value: null }],
+    content: h("div", {},
+      btn({ label: "📂 Importar video, foto o GIF del equipo", kind: "block primary", onClick: async () => { closeDialog(); await A.importMedia("auto"); app.renderPanel(); } }),
+      media.length ? tiles(media.map(m => ({ id: m.id, label: m.name, img: m.thumb })), { value: cur?.type === "media" ? cur.mediaId : null, cols: 4,
+        onPick: (mid) => { A.setSource({ type: "media", mediaId: mid }); boardDone(app); } }) : hint("Aún no hay videos ni fotos en el proyecto: impórtalos con el botón de arriba."),
+      btn({ label: "Buscar GIF animado en internet", ic: "gif", kind: "block", onClick: () => { closeDialog(); A.searchGifs?.({ surfaceId: s.id, mode: "now" }); } })) });
+}
+function boardCameraDialog(app, s) {
+  const A = app.actions, cur = app.lookSel()?.source;
+  const value = cur?.type === "camera" || cur?.type === "body" ? cur.camId || "" : "";
+  dialog({ title: `📷 Cámara para «${s.name}»`, buttons: [{ label: "Cerrar", value: null }],
+    content: h("div", {},
+      cameraPicker(app, value, (id) => A.setSource({ type: cur?.type === "body" ? "body" : "camera", camId: id || "" })),
+      row(btn({ label: "📷 Ver la cámara aquí", kind: "wide primary", onClick: () => { A.setSource({ type: "camera", camId: app.lookSel()?.source?.camId || value }); boardDone(app); } }),
+        btn({ label: "🙋 Interactivo", kind: "wide", title: "La cámara reacciona a las personas (siluetas, partículas…)", onClick: () => { A.setSource({ type: "body", camId: app.lookSel()?.source?.camId || value }); boardDone(app); } }))) });
+}
+function boardFxDialog(app, s) {
+  const look = app.lookSel();
+  const list = h("div", { class: "chips fxlib" });
+  const cats = h("div", { class: "chips" });
+  let cat = FEATURED_TAB;
+  const fill = () => {
+    const items = cat === FEATURED_TAB ? featuredFx(FX_LIBRARY) : FX_LIBRARY.filter(e => e.cat === cat);
+    list.replaceChildren(...items.map(e => h("button", { class: "chip", title: e.cat, onclick: () => { app.edit(() => { look.fx = { ...DEFAULT_FX(), ...e.fx }; }); toast(e.name); boardDone(app); } }, e.name)));
+  };
+  for (const c of [FEATURED_TAB, ...FX_CATEGORIES]) {
+    const b = h("button", { class: `chip ${c === cat ? "on" : ""}`, onclick: () => { cat = c; cats.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === b)); fill(); } }, fxCatLabel(c));
+    cats.append(b);
+  }
+  fill();
+  dialog({ title: `✨ Efecto para «${s.name}»`, wide: true, buttons: [{ label: "Cerrar", value: null }],
+    content: h("div", {}, cats, list,
+      row(btn({ label: "Quitar efectos", kind: "wide danger", onClick: () => { app.edit(() => { look.fx = DEFAULT_FX(); }); boardDone(app); } }),
+        btn({ label: "Más ajustes de efectos…", kind: "wide", onClick: () => { closeDialog(); app.openTab("fx"); } }))) });
+}
+function boardShapeDialog(app, s, n = 0) {
+  const A = app.actions;
+  dialog({ title: s ? `🔷 Forma para «${s.name}»` : `🔷 Añadir una forma en P${n}`, wide: true, buttons: [{ label: "Cerrar", value: null }],
+    content: h("div", {},
+      hint(s ? "El contenido (animación, video, foto…) se recorta con la forma, en el mismo sitio y tamaño." : `La forma sale solo en P${n}. Después elige su animación.`),
+      tiles(shapeTileList(), { value: s ? currentShape(s) : null, cols: 5, onPick: (k) => {
+        if (s) A.setShape(k, s.id); else { app.actions.setViewScreen(n); A.addShape(k, { big: true }); }
+        boardDone(app);
+      } })) });
+}
+
 /** Tarjetas AHORA / SIGUIENTE de cada superficie con su fader A ⟷ B. */
 function liveCards(app, wrap) {
     const A = app.actions, S = app.S, P = S.project;
@@ -473,7 +624,7 @@ function liveCards(app, wrap) {
           btn({ ic: "wand", kind: "icon", title: "Elegir siguiente", onClick: () => pickNext(app, s.id) })),
         slider({ label: "Opacidad", min: 0, max: 1, value: look.opacity, def: 1, fmt: pct, onInput: (v) => app.edit(() => { look.opacity = v; }), param: `surf/${s.id}/opacity` }),
         h("div", { class: "lbl" }, "Sale por"),
-        segmented({ options: SCREEN_OPTS, value: s.screen || 0, small: true, onChange: (v) => A.setScreen(s.id, v) }));
+        segmented({ options: screenOpts(P), value: s.screen || 0, small: true, cols: Math.min(9, screenCount(P) + 1), onChange: (v) => A.setScreen(s.id, v) }));
       wrap.append(card);
     }
 }
@@ -724,9 +875,10 @@ const fx = {
       if (!list.length) grid.append(hint("Ningún efecto con ese nombre."));
     };
     for (const c of [FEATURED_TAB, "Todas", ...FX_CATEGORIES]) {
+      const n = c === "Todas" ? FX_LIBRARY.length : c === FEATURED_TAB ? featuredFx(FX_LIBRARY).length : FX_LIBRARY.filter(e => e.cat === c).length;
       const b = h("button", { class: `chip ${fxUI.cat === c ? "on" : ""}`, onclick: () => {
         fxUI.cat = c; cats.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === b)); renderGrid();
-      } }, c);
+      } }, `${fxCatLabel(c)} · ${n}`);
       cats.append(b);
     }
     search.addEventListener("input", () => { fxUI.q = search.value; renderGrid(); });
@@ -740,12 +892,56 @@ const fx = {
       cmp ? slider({ label: "Línea", min: 0, max: 1, step: 0.01, value: cmp.x, def: 0.5, fmt: (v) => Math.round(v * 100) + "%", onInput: (v) => { cmp.x = v; } }) : null);
 
     return h("div", {},
-      compareSec,
-      camFxSection(app, { fold }),   // efectos de cámara / filtros de los plugins (si hay cámara, foto o video)
+      activeFxBar(app, look),
       section(`Biblioteca de efectos (${FX_LIBRARY.length})`,
         search, cats,
         toggle({ label: "Combinar con el efecto actual", hint: "Apagado: cada efecto sustituye al anterior", value: fxUI.combine, onChange: (v) => { fxUI.combine = v; } }),
         grid),
+      h("div", { class: "fxgroup" }, "Ajustar a mano"),
+      fold("🎨 Color", true,
+        sl("brightness", pct),
+        sl("contrast", pct),
+        sl("saturation", pct),
+        sl("hue", (v) => Math.round(v * 360) + "°"),
+        sl("hueCycle", (v) => v ? v.toFixed(2) : "No"),
+        sl("gamma", fix(2)),
+        toggle({ label: "Negativo", value: f.invert, onChange: set("invert") })),
+      fold("🌈 Estilo de color (mapas, duotono, posterizar)", false,
+        h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Mapa de color")),
+        segmented({ options: COLORMAPS, value: f.colormap || "none", cols: 4, small: true, onChange: set("colormap") }),
+        sl("sepia", pct),
+        sl("duotone", pct),
+        swatches({ label: "Duotono: sombras", value: f.duoA, palette: ["#000000", "#1a0033", "#120800", "#001a00", "#200000", "#000a2a", "#0f380f"], onChange: set("duoA") }),
+        swatches({ label: "Duotono: luces", value: f.duoB, palette: ["#ffffff", "#00e5ff", "#ffd060", "#b6ff00", "#ff7a00", "#00ffd0", "#ff3cac"], onChange: set("duoB") }),
+        sl("posterize", (v) => v < 2 ? "No" : v),
+        sl("threshold", (v) => v ? pct(v) : "No")),
+      fold("🔄 Movimiento (zoom, giro, desplazamiento)", false,
+        sl("zoom", fix(2)),
+        sl("rotate", (v) => v + "°"),
+        sl("spin", fix(2)),
+        sl("scrollX", fix(2)),
+        sl("scrollY", fix(2)),
+        sl("shake", fix(2))),
+      fold("🌀 Distorsión (caleidoscopio, espejo, ondas, glitch)", false,
+        sl("kaleido", (v) => v < 2 ? "No" : v + " lados"),
+        segmented({ options: [["none", "Sin espejo"], ["h", "Espejo ↔"], ["v", "Espejo ↕"], ["quad", "Cuádruple"]], value: f.mirror, small: true, onChange: set("mirror") }),
+        sl("tile", (v) => v < 2 ? "No" : v + "×" + v),
+        sl("wave", pct),
+        sl("twirl", fix(2)),
+        sl("bulge", fix(2)),
+        sl("ripple", fix(2)),
+        toggle({ label: "Túnel polar", value: f.polar, onChange: set("polar") }),
+        sl("pixelate", pct),
+        sl("glitch", pct),
+        sl("rgbShift", (v) => (v * 1000).toFixed(0)),
+        sl("chroma", (v) => (v * 1000).toFixed(0))),
+      fold("💡 Textura y luz (viñeta, líneas, CRT, ruido, desenfoque)", false,
+        sl("vignette", pct),
+        sl("scanlines", pct),
+        sl("crt", pct),
+        sl("halftone", pct),
+        sl("noise", pct),
+        sl("blur", pct)),
       fold("✨ Estilos (ASCII, Matrix, semitonos, dither, Game Boy, térmica…)", (f.style || "none") !== "none",
         hint("Convierten cualquier contenido (video, cámara, animación o interactivo) en arte: letras, puntos, píxeles…"),
         h("div", { class: "chips stylelib" }, ...STYLES.map(([id, name]) => { const b = h("button", { class: `chip ${(f.style || "none") === id ? "on" : ""}`, onclick: () => { app.edit(() => { look.fx.style = id; look.fx.styleColor = ""; }); app.renderPanel(); } }, name);
@@ -757,35 +953,11 @@ const fx = {
           hint("HD y 4K ponen más letras, puntos y píxeles (más finos). Se nota sobre todo con la composición en 4K (Proyectar → «Calidad y resolución»)."),
           sl("styleGlow", pct),
           swatches({ label: "Color (Matrix, números, dither)", value: f.styleColor || STYLES.find(x => x[0] === f.style)?.[2] || "#39ff6a", palette: ["#39ff6a", "#3dffb0", "#ffffff", "#ff4fd8", "#c6ff1a", "#ffb000", "#00e5ff", "#ff3b3b"], onChange: set("styleColor") })) : null),
-      fold("Borde neón (líneas sobre el contorno)", f.border > 0,
+      fold("✳️ Borde neón (líneas sobre el contorno)", f.border > 0,
         sl("border", (v) => v ? (v * 100).toFixed(1) : "No"),
         swatches({ value: f.borderColor, onChange: set("borderColor") }),
         sl("borderGlow", pct),
         segmented({ options: BORDER_ANIMS, value: f.borderAnim, small: true, onChange: set("borderAnim") })),
-      fold("Color", true,
-        sl("brightness", pct),
-        sl("contrast", pct),
-        sl("saturation", pct),
-        sl("hue", (v) => Math.round(v * 360) + "°"),
-        sl("hueCycle", (v) => v ? v.toFixed(2) : "No"),
-        sl("gamma", fix(2)),
-        toggle({ label: "Negativo", value: f.invert, onChange: set("invert") })),
-      fold("Estilo de color", false,
-        h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Mapa de color")),
-        segmented({ options: COLORMAPS, value: f.colormap || "none", cols: 4, small: true, onChange: set("colormap") }),
-        sl("sepia", pct),
-        sl("duotone", pct),
-        swatches({ label: "Duotono: sombras", value: f.duoA, palette: ["#000000", "#1a0033", "#120800", "#001a00", "#200000", "#000a2a", "#0f380f"], onChange: set("duoA") }),
-        swatches({ label: "Duotono: luces", value: f.duoB, palette: ["#ffffff", "#00e5ff", "#ffd060", "#b6ff00", "#ff7a00", "#00ffd0", "#ff3cac"], onChange: set("duoB") }),
-        sl("posterize", (v) => v < 2 ? "No" : v),
-        sl("threshold", (v) => v ? pct(v) : "No")),
-      fold("Textura y luz", false,
-        sl("vignette", pct),
-        sl("scanlines", pct),
-        sl("crt", pct),
-        sl("halftone", pct),
-        sl("noise", pct),
-        sl("blur", pct)),
       fold("📼 Analógico y película (cine, VHS, tubo, datamosh)", ANALOG_KEYS.some(k => f[k] > 0),
         hint("Le dan al contenido el aspecto de un soporte real. Van antes que el resto de efectos, así que se combinan con todo. Prueba los de la biblioteca «Analógico y película»."),
         h("div", { class: "sl-head" }, h("span", { class: "lab" }, "🎞 Película")),
@@ -806,27 +978,7 @@ const fx = {
         f.slit > 0 ? segmented({ options: SLIT_DIRS, value: f.slitDir || "down", cols: 3, small: true, onChange: set("slitDir") }) : null,
         sl("echo", pct), sl("stutter", pct),
         hint("Datamosh, slit-scan, ecos y congelados recuerdan los fotogramas anteriores: se ven mejor con video o cámara en movimiento.")),
-      fold("Movimiento", false,
-        sl("zoom", fix(2)),
-        sl("rotate", (v) => v + "°"),
-        sl("spin", fix(2)),
-        sl("scrollX", fix(2)),
-        sl("scrollY", fix(2)),
-        sl("shake", fix(2))),
-      fold("Distorsión", false,
-        sl("kaleido", (v) => v < 2 ? "No" : v + " lados"),
-        segmented({ options: [["none", "Sin espejo"], ["h", "Espejo ↔"], ["v", "Espejo ↕"], ["quad", "Cuádruple"]], value: f.mirror, small: true, onChange: set("mirror") }),
-        sl("tile", (v) => v < 2 ? "No" : v + "×" + v),
-        sl("wave", pct),
-        sl("twirl", fix(2)),
-        sl("bulge", fix(2)),
-        sl("ripple", fix(2)),
-        toggle({ label: "Túnel polar", value: f.polar, onChange: set("polar") }),
-        sl("pixelate", pct),
-        sl("glitch", pct),
-        sl("rgbShift", (v) => (v * 1000).toFixed(0)),
-        sl("chroma", (v) => (v * 1000).toFixed(0))),
-      fold("Cámara, video y recortes", look.source.type === "camera",
+      fold("📷 Cámara, video y recortes (espejo, bordes, croma)", look.source.type === "camera",
         hint("Funcionan sobre cámara, video, imagen, texto y dibujo."),
         row(toggle({ label: "Espejo selfie ↔", value: f.flipX, onChange: set("flipX") }), toggle({ label: "Voltear ↕", value: f.flipY, onChange: set("flipY") })),
         sl("edges", pct),
@@ -837,12 +989,36 @@ const fx = {
         sl("keySoft", pct),
         sl("lumaKey", (v) => v ? pct(v) : "No"),
         sl("lumaSoft", pct)),
-      fold("Estroboscopio", f.strobe > 0,
+      fold("⚡ Estroboscopio", f.strobe > 0,
         sl("strobe", (v) => v ? v + " Hz" : "No")),
+      h("div", { class: "fxgroup" }, "Cámara y comparar"),
+      camFxSection(app, { fold }),   // efectos de cámara / filtros de los plugins (si hay cámara, foto o video)
+      compareSec,
       btn({ label: "Quitar todos los efectos", kind: "block", onClick: () => { app.edit(() => { look.fx = DEFAULT_FX(); }); app.renderPanel(); } }),
     );
   },
 };
+
+/**
+ * «Puesto ahora»: los efectos activos de la superficie en una fila, cada uno con ✕ para quitarlo,
+ * y «Quitar todos». Arriba del todo, para ver de un vistazo qué lleva sin abrir cada grupo.
+ */
+function activeFxBar(app, look) {
+  const D = DEFAULT_FX(), f = look.fx || {};
+  const on = Object.keys(FX_RANGE).filter(k => f[k] !== undefined && Math.abs((+f[k] || 0) - (+D[k] || 0)) > 1e-6);
+  const extra = [];
+  if (f.style && f.style !== "none") extra.push(["style", "Estilo: " + (STYLES.find(x => x[0] === f.style)?.[1] || f.style)]);
+  if (f.mirror && f.mirror !== "none") extra.push(["mirror", "Espejo"]);
+  if (f.colormap && f.colormap !== "none") extra.push(["colormap", "Mapa de color"]);
+  if (f.invert) extra.push(["invert", "Negativo"]);
+  if (f.polar) extra.push(["polar", "Túnel polar"]);
+  const chips = [...on.map(k => [k, FX_RANGE[k][0]]), ...extra];
+  if (!chips.length) return h("div", { class: "fxactive" }, h("span", { class: "lab" }, "Sin efectos"), hint("Toca un efecto de la biblioteca o ajusta uno a mano más abajo."));
+  return h("div", { class: "fxactive" },
+    h("span", { class: "lab" }, `Puesto ahora (${chips.length})`),
+    h("div", { class: "chips" }, ...chips.map(([k, label]) => h("button", { class: "chip on", title: "Quitar este efecto", onclick: () => { app.edit(() => { look.fx[k] = D[k]; }); app.renderPanel(); } }, label, " ✕"))),
+    btn({ label: "Quitar todos los efectos", kind: "block", onClick: () => { app.edit(() => { look.fx = DEFAULT_FX(); }); app.renderPanel(); } }));
+}
 
 /* ---------------------------------------------------------------- Forma */
 const shape = {
@@ -917,7 +1093,17 @@ const layers = {
   },
 };
 
-/** Cuántas pantallas tiene el proyecto: las del mosaico, o las P2…P4 que ya usa alguna superficie. */
+/** «Número de pantallas: − N ＋» (de 1 a 16; no baja de las que ya usa alguna superficie o el mosaico). */
+export function screenCountRow(app) {
+  const A = app.actions, P = app.S.project, n = screenCount(P);
+  return h("div", { class: "scrcount" },
+    h("span", { class: "lab" }, "Número de pantallas"),
+    btn({ label: "−", kind: "icon", title: "Una pantalla menos", disabled: n <= 1, onClick: () => A.setScreenCount(n - 1) }),
+    h("strong", {}, String(n)),
+    btn({ label: "＋", kind: "icon", title: "Una pantalla más", disabled: n >= MAX_SCREENS, onClick: () => A.setScreenCount(n + 1) }));
+}
+
+/** Cuántas pantallas tiene el proyecto: las del mosaico, o las P2, P3… que ya usa alguna superficie. */
 function screensInUse(app) {
   const P = app.S.project, g = mosaicGrid(P.settings.output.mosaic);
   const used = Math.max(0, ...P.surfaces.map(x => x.screen || 0));
@@ -933,10 +1119,11 @@ export function screenPicker(app) {
   const cur = S.viewScreen || 0;
   const has = (k) => P.surfaces.some(x => !x.hidden && x.screen === k);
   const shared = P.surfaces.filter(x => !x.hidden && !x.screen);
-  const opts = [[0, "Todas"], ...[...Array(n)].map((_, i) => [i + 1, "P" + (i + 1) + (has(i + 1) ? "" : " +")])];
+  const opts = [[0, "Todas"], ...[...Array(n)].map((_, i) => [i + 1, "P" + (i + 1) + (has(i + 1) ? "" : " +")]),
+    ...(n < MAX_SCREENS ? [[n + 1, "＋ Otra"]] : [])];
   return h("div", { class: "screenpick" },
     h("div", { class: "sl-head" }, h("span", { class: "lab" }, "¿En qué pantalla pones el contenido?")),
-    segmented({ options: opts, value: cur, small: true, cols: Math.min(5, opts.length), onChange: (v) => A.editScreen(+v) }),
+    segmented({ options: opts, value: cur, small: true, cols: Math.min(6, opts.length), onChange: (v) => A.editScreen(+v) }),
     cur ? hint(`Editando P${cur}: lo que elijas aquí (video, foto, GIF, animación, texto, cámara…) sale solo en P${cur}.${has(cur) ? "" : " Toca P" + cur + " para crearle su superficie."}`)
       : hint("Toca P1, P2… para poner algo distinto en cada pantalla. «Todas» muestra todo junto."),
     shared.length ? h("div", {},
@@ -944,12 +1131,30 @@ export function screenPicker(app) {
       btn({ label: "Que salga solo en P1", kind: "block", onClick: () => A.moveAllToScreen(1) })) : null);
 }
 
-/** «🧩 Mosaico»: P1…P4 en un solo cable HDMI, para un controlador de videowall o un adaptador multipantalla. */
+/**
+ * «¿Por qué veo lo mismo en el proyector y en el monitor?»: la caja que copia (splitter) no puede
+ * mandar imágenes distintas; aquí se explica con una prueba de 10 segundos y las salidas reales.
+ */
+function hdmiBoxGuide(app) {
+  const A = app.actions;
+  return fold("❓ ¿Veo la MISMA imagen en todas las pantallas? (prueba tu caja)", false,
+    hint("Con un solo cable HDMI el ordenador manda UNA imagen. Lo que pasa después depende de la caja:"),
+    h("ol", { class: "boxguide" },
+      h("li", {}, h("b", {}, "Splitter / duplicador HDMI"), " (1 entrada → 2, 4 u 8 salidas, «HDMI splitter 1×2/1×4»): COPIA la misma imagen en todas. Es su función eléctrica: ningún programa puede mandar imágenes distintas a través de él."),
+      h("li", {}, h("b", {}, "Controlador de videowall / multiviewer en modo videowall"), " (2×2, 1×4, 3×3…): corta la imagen grande en trozos, uno por salida. Con este sí: elige abajo el reparto igual al de la caja y cada pantalla recibe su casilla P1, P2…"),
+      h("li", {}, h("b", {}, "Sin caja nueva"), ": conecta el proyector y el monitor a DOS salidas del ordenador (HDMI + DisplayPort, USB-C con vídeo, o un adaptador USB → HDMI). En Windows pulsa ", h("b", {}, "Windows + P → «Extender»"), " y abre una ventana por pantalla (Proyectar → Pantalla 2, 3…). Cada una lleva su contenido.")),
+    h("div", { class: "lbl" }, "Prueba de 10 segundos para saber qué caja tienes"),
+    hint("1) Elige «2 lado a lado» arriba. 2) Pulsa «Identificar pantallas». Si en cada pantalla ves UN solo número (P1 en una, P2 en la otra) tu caja reparte: ¡listo! Si en cada pantalla ves los DOS números juntos, tu caja es un splitter: copia, y necesitas una de las otras dos opciones."),
+    btn({ label: "Identificar pantallas (P1, P2… unos segundos)", ic: "screen", kind: "block", onClick: () => A.identifyScreens() }));
+}
+
+/** «🧩 Mosaico»: P1…P16 en un solo cable HDMI, para un controlador de videowall o un adaptador multipantalla. */
 function mosaicSection(app) {
   const S = app.S, A = app.actions, O = S.project.settings.output, g = mosaicGrid(O.mosaic);
   const n = g ? g.cols * g.rows : 0;
   return fold("🧩 Varias pantallas con un solo HDMI (mosaico)", !!g,
-    hint("Un splitter HDMI (1 entrada → 2 o 4 salidas) copia la MISMA imagen en todas: no puede mandar proyecciones distintas. Para eso, LumaMap divide su salida en mosaico y un «controlador de videowall» HDMI (2×2, 1×4…) o un adaptador multipantalla (tipo TripleHead2Go) corta cada parte hacia su pantalla."),
+    hint("Un splitter HDMI (1 entrada → 2, 4 u 8 salidas) copia la MISMA imagen en todas: no puede mandar proyecciones distintas. Para eso, LumaMap divide su salida en mosaico y un «controlador de videowall» HDMI (2×2, 1×4, 3×3…) o un adaptador multipantalla (tipo TripleHead2Go) corta cada parte hacia su pantalla. Hasta 16 pantallas."),
+    hdmiBoxGuide(app),
     h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Reparto de la salida (Pantalla 1)")),
     segmented({ options: MOSAIC_LAYOUTS, value: O.mosaic || "", cols: 2, small: true, onChange: (v) => {
       const was = !!mosaicGrid(O.mosaic);
@@ -965,6 +1170,7 @@ function mosaicSection(app) {
       app.renderPanel();
     } }),
     g ? hint(`La ventana de salida (o el HDMI del móvil) lleva P1…P${n} en ${g.cols}×${g.rows}, cada una en su recuadro, en orden de lectura.`) : null,
+    g ? btn({ label: "🖥 Organizar por pantallas (una columna por pantalla)", kind: "block primary", onClick: () => app.openBoard() }) : null,
     g ? h("div", { class: "list" }, ...[...Array(n)].map((_, i) => {
       const k = i + 1, mine = S.project.surfaces.filter(x => !x.hidden && x.screen === k);
       return h("button", { class: `item ${S.viewScreen === k ? "on" : ""}`, onclick: () => { A.editScreen(k); app.openTab("content"); } },
@@ -977,7 +1183,7 @@ function mosaicSection(app) {
       btn({ label: "Una superficie por pantalla", ic: "screen", kind: "block primary", onClick: () => { const made = A.splitScreens(n); toast(made.length ? `Creadas: ${made.join(", ")}` : "Cada pantalla ya tiene su superficie"); app.renderPanel(); } })) : null,
     g ? btn({ label: "Identificar pantallas (P1, P2… unos segundos)", ic: "screen", kind: "block", onClick: () => A.identifyScreens() }) : null,
     g ? hint(`Configura el aparato en modo «${g.cols}×${g.rows}» / «videowall» y pon la composición a la resolución que acepta (p. ej. 1920×1080 para un 2×2 de 960×540 por pantalla, o 3840×1080 para 2 lado a lado). El brillo, el estrobo y el ON/OFF de cada pantalla se respetan; los efectos de color por pantalla no.`) : null,
-    hint("Sin aparato extra: cada salida física del PC es una pantalla (puertos HDMI/DisplayPort de la tarjeta gráfica, un hub DisplayPort MST o adaptadores USB → HDMI) y se abre con «Pantalla 2/3/4»."));
+    hint("Sin aparato extra: cada salida física del PC es una pantalla (puertos HDMI/DisplayPort de la tarjeta gráfica, un hub DisplayPort MST o adaptadores USB → HDMI): en Windows pon «Windows + P → Extender» y ábrelas con «Pantalla 2, 3…»."));
 }
 
 /** «📡 Salida por red»: la proyección en MJPEG para OBS, vMix, TouchDesigner o un navegador. */
@@ -1086,7 +1292,7 @@ const audio = {
       bars[k] = b;
       meters.append(h("div", { class: "meter" }, label, h("div", {}, b)));
     }
-    const beatBar = h("b");
+    const beatBar = h("b"), inBar = h("b");
     meters.append(h("div", { class: "meter" }, "Golpe", h("div", {}, beatBar)));
     const bpmOut = h("output", { class: "bpm" }, "—");
     const bpmSrc = h("small", {});
@@ -1096,6 +1302,7 @@ const audio = {
       const L = S.levels;
       for (const k of Object.keys(bars)) bars[k].style.width = Math.round((L[k] || 0) * 100) + "%";
       beatBar.style.width = Math.round((L.beat || 0) * 100) + "%";
+      inBar.style.width = au.active ? Math.min(100, Math.round(Math.sqrt(au.raw?.level || 0) * 160)) + "%" : "0%";
       lamp.style.opacity = 0.15 + (L.beat || 0) * 0.85;
       bpmOut.textContent = Math.round(L.bpm || au.bpm);
       bpmSrc.textContent = au.active ? (L.locked ? "✓ sincronizado con la música" : au.detected ? "detectado · ajustando el compás…" : "escuchando… pon música con golpes marcados") : "tempo manual (TAP o botones)";
@@ -1116,9 +1323,11 @@ const audio = {
       section("Micrófono",
         btn({ label: au.active ? "Micrófono activo · apagar" : "Escuchar la música con el micrófono", ic: "mic", kind: `bigbtn ${au.active ? "on" : "primary"}`, onClick: A.toggleMic }),
         h("div", { class: "bpmrow" }, lamp, h("div", {}, h("div", {}, bpmOut, " BPM"), bpmSrc)),
+        micPicker(app, au),
+        h("div", { class: "meter" }, "Entrada", h("div", {}, inBar)),
         meters,
-        slider({ label: "Sensibilidad", min: 0.3, max: 3, value: au.gain, def: 1, fmt: fix(1), onInput: (v) => { au.gain = v; } }),
-        hint("Si no detecta los golpes, acerca el dispositivo al altavoz o sube la sensibilidad.")),
+        slider({ label: "Sensibilidad", min: 0.3, max: 3, value: au.gain, def: 1, fmt: fix(1), onInput: (v) => au.setGain(v) }),
+        hint("«Entrada» es lo que oye el micrófono. Si casi no se mueve, acerca el micrófono al altavoz, sube la sensibilidad o elige otra entrada (un micrófono USB, la interfaz de audio o «Mezcla estéreo» para que siga el sonido del propio ordenador). El ruido de la sala se descuenta solo: en silencio las animaciones se quedan tranquilas.")),
       section("Todo reacciona al ritmo",
         toggle({ label: "Modo ritmo", hint: "Todas las superficies cambian con cada golpe", value: R.enabled, onChange: (v) => { app.edit(() => { R.enabled = v; }); } }),
         slider({ label: "Intensidad", min: 0.2, max: 2, value: R.amount, def: 1, fmt: pct, onInput: setR("amount"), param: "global/reactAmount" }),
@@ -1179,11 +1388,13 @@ const output = {
           : "Abre la salida en una ventana, llévala al proyector (pantalla extendida) y pulsa «Pantalla completa»."),
         btn({ label: S.outWin && !S.outWin.closed ? "Ventana de salida abierta" : "Abrir ventana de salida", ic: "screen", kind: "bigbtn primary", onClick: () => A.openWindow(1) })));
       const used = new Set(S.project.surfaces.map(x => x.screen || 0));
-      wrap.append(section("Varias pantallas (P2, P3, P4)",
+      const more = screenNums(S.project).filter(n => n > 1);
+      wrap.append(section("Varias pantallas (P2, P3… hasta 16)",
         hint(desktop
           ? "Cada superficie elige por qué pantalla sale (pestaña En vivo → «Sale por»). Con varios proyectores o TV conectados, cada pantalla se abre sola en el siguiente monitor libre."
           : "Cada superficie elige por qué pantalla sale (pestaña En vivo → «Sale por»). Abre una ventana por pantalla y llévala a su proyector."),
-        row(...[2, 3, 4].map(n => btn({ label: `Pantalla ${n}` + (used.has(n) ? " ●" : ""), ic: "screen", kind: "wide", onClick: () => A.openWindow(n) })))));
+        h("div", { class: "scrwins" }, ...(more.length ? more : [2]).map(n => btn({ label: `Pantalla ${n}` + (used.has(n) ? " ●" : ""), ic: "screen", kind: "wide", onClick: () => A.openWindow(n) }))),
+        screenCountRow(app)));
       if (desktop && window.LumaDesktop) {
         // Elegir en qué pantalla sale la imagen (proyector, TV, segundo monitor).
         const box = h("div", { class: "list" }, hint("Buscando pantallas…"));
@@ -1306,6 +1517,7 @@ const menu = {
           `Consejos la primera vez que abres algo nuevo (nodos, señales, Mi panel, efectos de cámara) y lecciones paso a paso · toca para ${tutorialOn() ? "desactivarlo" : "activarlo"}`),
         tutorialOn() ? item("restart", "Volver a ver los consejos", () => { resetTips(); toast("Los consejos saldrán otra vez"); }, "Como la primera vez") : null)),
       section("3 · Crear", h("div", { class: "list" },
+        item("screen", "🖥 Organizar por pantallas (como Resolume)", () => app.openBoard?.(), "Una columna por pantalla (hasta 16) con botones directos: animación, video, cámara, efecto y forma"),
         item("folder", "Biblioteca de archivos", () => openMediaLibrary(app), canConvert() ? "Tus videos y fotos · los pesados se convierten solos en segundo plano" : "Tus videos, fotos y GIF"),
         item("gif", "GIF animados", () => A.searchGifs(), "Se buscan solos mientras escribes"),
         item("cube", "Crear objeto 3D («hazme un carro»)", () => A.create3D(), "Escribe qué quieres y proyéctalo, también como holograma"),

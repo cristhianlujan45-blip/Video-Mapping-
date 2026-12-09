@@ -9,7 +9,7 @@ import * as M from "../web/js/model.js";
 import { History } from "../web/js/history.js";
 import { hitStroke, isAnimated, strokesSignature } from "../web/js/drawing.js";
 import { detectQuads } from "../web/js/automap.js";
-import { estimateBpm, estimateTempo, foldBpm } from "../web/js/audio.js";
+import { estimateBpm, estimateTempo, foldBpm, AudioEngine } from "../web/js/audio.js";
 import { test, report } from "./harness.js";
 import { keyOf, normalizeKeys, buildCommands } from "../web/js/commands.js";
 
@@ -350,8 +350,18 @@ await test("efectos de pantalla y umbral de sensores", () => {
   assert.ok(M.sensorThreshold({ sens: 1 }) < M.sensorThreshold({ sens: 0 }), "más sensible = umbral más bajo");
 });
 
-await test("mosaico: un HDMI con P1…P4 en casillas (para un video wall controller)", () => {
-  assert.equal(M.mosaicGrid(""), null); assert.equal(M.mosaicGrid("1x1"), null); assert.equal(M.mosaicGrid("3x2"), null); assert.equal(M.mosaicGrid("x"), null);
+await test("mosaico: un HDMI con P1…P16 en casillas (para un video wall controller)", () => {
+  assert.equal(M.mosaicGrid(""), null); assert.equal(M.mosaicGrid("1x1"), null); assert.equal(M.mosaicGrid("5x4"), null); assert.equal(M.mosaicGrid("x"), null);
+  assert.deepEqual(M.mosaicGrid("3x2"), { cols: 3, rows: 2 }); assert.deepEqual(M.mosaicGrid("4x4"), { cols: 4, rows: 4 });
+  const big = M.mosaicTiles({ cols: 4, rows: 4 }, 1920, 1080);
+  assert.equal(big.length, 16); assert.equal(big.at(-1).screen, 16); assert.equal(big.reduce((a, t) => a + t.w * t.h, 0), 1920 * 1080);
+  // Muchas pantallas: el proyecto guarda P1…P16 y cuenta las que usa
+  const P = M.normalizeProject(JSON.parse(JSON.stringify(M.TEMPLATES.screen.build())));
+  assert.equal(Object.keys(P.settings.screens).length, M.MAX_SCREENS);
+  assert.equal(M.screenCount(P), 4);
+  P.surfaces[0].screen = 11; assert.equal(M.screenCount(P), 11); assert.deepEqual(M.screenNums(P).at(-1), 11);
+  P.surfaces[0].screen = 0; P.settings.output.mosaic = "4x3"; assert.equal(M.screenCount(P), 12);
+  P.settings.screenCount = 99; assert.equal(M.screenCount(P), 16);
   assert.deepEqual(M.mosaicGrid("2x2"), { cols: 2, rows: 2 }); assert.deepEqual(M.mosaicGrid("4x1"), { cols: 4, rows: 1 });
   for (const [v] of M.MOSAIC_LAYOUTS) if (v) assert.ok(M.mosaicGrid(v), v);
   const t = M.mosaicTiles({ cols: 2, rows: 2 }, 1920, 1080);
@@ -426,6 +436,40 @@ await test("bombo + caja a contratiempo: tempo y fase siguen al bombo", () => {
   assert.ok(Math.abs(est.bpm - 95) < 1, "bpm " + est.bpm);
   const ph = (((est.ref - 1000) / P) % 1 + 1) % 1;
   assert.ok(Math.min(ph, 1 - ph) < 0.05, "fase en el bombo: " + ph);
+});
+
+await test("micrófono: el ruido de la sala no mueve nada y la música sí (bombo a 124 BPM)", () => {
+  // Micrófono simulado: espectro de 512 bandas a 48 kHz (bajos = bandas 1-7).
+  const ae = new AudioEngine(); ae.gain = 1;
+  let spec = () => 0;
+  ae.ctx = { state: "running", sampleRate: 48000 };
+  ae.bins = new Uint8Array(512);
+  ae.analyser = { getByteFrequencyData: (b) => { for (let i = 0; i < b.length; i++) b[i] = spec(i); } };
+  let t = 1000; const step = 1000 / 60;
+  const run = (ms, f) => { const out = []; for (const end = t + ms; t < end; t += step) { spec = (i) => f(i, t); out.push({ ...ae.update(t) }); } return out; };
+  // 1) Sala en silencio con ruido de ventilador (y algo de ruido aleatorio)
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const quiet = run(4000, (i) => 6 + Math.round(rnd() * 3));
+  const late = quiet.slice(-60);
+  assert.ok(Math.max(...late.map(L => L.bass)) < 0.35, "el ruido no debe parecer música: " + Math.max(...late.map(L => L.bass)).toFixed(2));
+  assert.equal(ae.detected, null);
+  // 2) Música: bombo a 124 BPM sobre el mismo ruido, con medios y agudos
+  const P = 60000 / 124, t0 = t;
+  const music = run(9000, (i, now) => {
+    const since = (now - t0) % P, kick = Math.exp(-since / 70);
+    return Math.min(255, Math.round(6 + rnd() * 3 + (i <= 8 ? 200 * kick : i < 85 ? 40 + 20 * rnd() : 25 * rnd())));
+  });
+  assert.ok(ae.detected && Math.abs(ae.detected - 124) < 2, "tempo detectado: " + ae.detected);
+  const lastBeats = music.slice(-120);
+  assert.ok(Math.max(...lastBeats.map(L => L.bass)) > 0.8, "los bajos llegan arriba con cada golpe");
+  assert.ok(Math.min(...lastBeats.map(L => L.bass)) < 0.5, "y bajan entre golpes (se nota el ritmo)");
+  // 3) Igual a 30 fps que a 60: el decaimiento va por tiempo, no por fotogramas
+  const a = new AudioEngine(); a.ctx = ae.ctx; a.bins = new Uint8Array(512);
+  a.analyser = { getByteFrequencyData: (b) => b.fill(0) };
+  a.levels.bass = 1; a.update(0); a.levels.bass = 1; a.update(1000 / 30);
+  const b = new AudioEngine(); b.ctx = ae.ctx; b.bins = new Uint8Array(512);
+  b.analyser = a.analyser; b.levels.bass = 1; b.update(0); b.levels.bass = 1; b.update(1000 / 60); b.update(2000 / 60);
+  assert.ok(Math.abs(a.levels.bass - b.levels.bass) < 0.02, `30 fps ${a.levels.bass.toFixed(3)} vs 60 fps ${b.levels.bass.toFixed(3)}`);
 });
 
 console.log("== Atajos de teclado ==");

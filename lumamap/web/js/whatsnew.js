@@ -7,7 +7,7 @@ import { h, btn, dialog, closeDialog, hint, toast } from "./ui.js";
 import { openExport } from "./panels-export.js";
 
 /** Cambia cuando hay novedades nuevas que enseñar. */
-export const NEWS_REV = "2026-12-08-a";
+export const NEWS_REV = "2026-12-09-a";
 const SEEN_KEY = "lumamap:newsSeen";
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 // ¿Ya se había usado LumaMap en este equipo? Se mira al cargar, antes de que la app guarde nada.
@@ -33,6 +33,12 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["🖥 Organizar por pantallas (como Resolume)", "Una columna por pantalla, hasta 16. En cada superficie, botones directos: Animación, Video, Cámara, Efecto y Forma, sin ir de pestaña en pestaña. ☰ → Crear, o En vivo → «Por pantalla».", () => app.openBoard?.()],
+      ["Hasta 16 pantallas", "«＋» en la barra P1, P2… de arriba del lienzo o en el tablero. Mosaicos de un solo HDMI más grandes: 3×2, 3×3, 4×2, 4×3, 4×4, 6 y 8 lado a lado. Y la prueba de 10 segundos para saber si tu caja es un splitter (copia la imagen) o un videowall.", () => goToSection(app, "output", "un solo HDMI")],
+      ["Ratón más fino", "Arrastrar va a la par del ratón (un cálculo por fotograma, sin tirones en el proyector), el cursor avisa si vas a mover una esquina, un lado o toda la superficie, y «⊡ Cuadrar» (Mayús+Q) endereza una superficie torcida.", () => app.openTab?.("shape")],
+      ["🎤 Micrófono que sigue bien la música", "Elige la entrada (micrófono USB, interfaz de audio o «Mezcla estéreo»), mira el medidor de entrada; el ruido de la sala se descuenta solo y la sensibilidad se recuerda.", () => goToSection(app, "audio", "Micrófono")],
+      ["⭐ Cámara principal", "Elige una vez tu cámara USB, externa, el móvil o una Wi-Fi y la usan todas las funciones de cámara: Contenido, efectos de cámara, Interactivo, sensores y tracking.", () => import("./panels-cameras.js").then(m => m.openCameraConnect(app))],
+      ["Efectos más ordenados", "Arriba «Puesto ahora» con ✕ para quitar cada efecto; la biblioteca por grupos con icono; luego los ajustes a mano y al final cámara y comparar.", () => app.openTab?.("fx")],
       ["📷 Conectar cámaras USB, externas y Wi-Fi / IP", "En Contenido → Cámara: «Buscar cámaras» para las USB y capturadoras HDMI, el móvil por Wi-Fi o cable, y cámaras de red por su dirección MJPEG o JPG.", () => import("./panels-cameras.js").then(m => m.openCameraConnect(app))],
       ["🎓 Modo tutorial siempre a mano", "Botón «🎓 Tutorial» arriba: 24 capítulos cortos, también cómo crear un proyecto con nombre, animaciones con forma y el mosaico. Funciona sin IA.", () => app.startTutorial?.()],
       ["Inicio y Nuevo proyecto más claros", "Ponle nombre al proyecto y elige con qué empezar por categorías (Empezar rápido, Objetos y edificios, Especiales), o sigue con uno guardado. El menú ☰ va por orden: Proyecto, Aprender, Crear, Grabar…", () => app.actions.newProject()],
@@ -51,7 +57,7 @@ export function newsItems(app) {
     ]],
     ["🎛 Estudio de shaders", [
       ["Estudio de shaders", "25 visuales al ritmo listos, tu propio GLSL con la línea del error marcada, pegar de Shadertoy (o un .fs), la IA que los escribe y los arregla, un rack de efectos (estela, resplandor, RGB, caleidoscopio…) y contador de fps. Cada pista de audio mueve lo que tú elijas.", () => app.openStudio?.()],
-      ["Varias pantallas con un solo HDMI", "Un splitter copia la misma imagen; con el mosaico, P1…P4 salen en casillas por un solo cable y un controlador de videowall las reparte. También desde el HDMI del móvil. Proyectar → 🧩 mosaico.", () => goToSection(app, "output", "un solo HDMI")],
+      ["Varias pantallas con un solo HDMI", "Un splitter copia la misma imagen; con el mosaico, P1, P2… (hasta 16) salen en casillas por un solo cable y un controlador de videowall las reparte. También desde el HDMI del móvil. Proyectar → 🧩 mosaico.", () => goToSection(app, "output", "un solo HDMI")],
       ["Salida Spout (Windows)", "La proyección, el Estudio o cualquier nodo, limpios y sin comprimir, a OBS, TouchDesigner, Resolume o MadMapper por la tarjeta gráfica. Proyectar → 🟢 Spout.", () => goToSection(app, "output", "Spout")],
     ]],
     ["🔗 Como TouchDesigner", [

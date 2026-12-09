@@ -251,17 +251,42 @@ GPU muestra «no disponible» si Windows no lo expone.
   su dirección MJPEG o JPG (p. ej. `http://192.168.1.50:8080/video` o
   `http://usuario:clave@192.168.1.70/snapshot.jpg`); se prueba y queda guardada. Solo direcciones de tu
   red local. RTSP: **EN DESARROLLO**. Trasera/Frontal solo aparece en móvil y tablet.
+  **⭐ Cámara principal**: la primera cámara concreta que eliges (o la que marques con ⭐) la usan
+  **todas** las funciones de cámara que no tienen una propia: Contenido → Cámara, efectos de cámara,
+  Interactivo, sensores y tracking. Se guarda en ese equipo.
 - **🎓 Modo tutorial**: botón «🎓 Tutorial» arriba (y en el inicio y en ☰ → 2 · Aprender). 24
   capítulos cortos con actividades que se comprueban solas, entre ellos «Tu proyecto: nombre y
   plantilla», «Animaciones con forma» y «Algo distinto en cada pantalla (mosaico)». Funciona sin IA.
-- **Varias pantallas (P1-P4)**: cada superficie elige por qué salida sale; cada
+- **Varias pantallas (hasta 16: P1…P16)**: cada superficie elige por qué salida sale; cada
   pantalla se enciende/apaga por separado y tiene su brillo, estrobo y efecto
   (blanco y negro, invertir, sepia, colores vivos, arcoíris, desenfoque…). En
-  Windows cada pantalla se abre sola en el siguiente monitor/proyector libre.
+  Windows cada pantalla se abre sola en el siguiente monitor/proyector libre. «＋» en la barra P1, P2…
+  de arriba del lienzo (o «Número de pantallas» en En vivo → Pantallas y más) añade la siguiente.
+- **🖥 Organizar por pantallas (como Resolume)**: ☰ → 3 · Crear, o En vivo → «Por pantalla». Una
+  columna por pantalla con ON/OFF, brillo y efecto de esa pantalla, y cada superficie con su miniatura
+  y botones directos **🎞 Animación · 🎬 Video · 📷 Cámara · ✨ Efecto · 🔷 Forma**, más «Sale por» para
+  pasarla a otra pantalla. «＋ Superficie» / «🔷» añaden otra en esa pantalla y «＋ Añadir pantalla» la
+  siguiente. Todo sin ir de pestaña en pestaña.
+- **Ratón**: arrastra desde cualquier punto de dentro para mover; esquinas (puntos amarillos), lados
+  y giro (círculo azul). El cursor avisa qué vas a mover. El arrastre se calcula una vez por fotograma
+  y a la salida solo van los puntos que cambian (antes se rehacía la barra de botones y se reenviaba
+  el proyecto entero en cada movimiento: ~42 veces más trabajo en la página, medido en las pruebas).
+  **⊡ Cuadrar** (Mayús+Q) deja una superficie torcida recta, en el mismo sitio.
+- **🎤 Micrófono**: Audio → elige la entrada (micrófono del equipo, USB, interfaz de audio o «Mezcla
+  estéreo»), con medidor de «Entrada». El ruido de la sala se descuenta solo (medido: con ruido de
+  ventilador los graves pasan de 100 % a ~23 % y ya no inventa un tempo), el decaimiento va por tiempo
+  (igual a 30, 60 o 144 fps), la sensibilidad se recuerda y, si se desconecta, avisa y sigue el BPM.
+- **✨ Efectos ordenados**: arriba «Puesto ahora» con ✕ para quitar cada efecto, luego la biblioteca
+  por grupos con icono (🎨 Color, 💡 Luz, 🔄 Movimiento, 🌀 Distorsión…), después «Ajustar a mano» y al
+  final cámara y comparar antes/después.
 - **🧩 Varias pantallas con un solo HDMI (mosaico)**: Proyectar → «Varias pantallas con un solo
   HDMI». Un *splitter* HDMI 1×2/1×4 **copia la misma imagen** en todas sus salidas, así que con él
-  no se pueden mostrar proyecciones distintas. Con el mosaico, la salida 1 lleva P1…P4 en casillas
-  (2 lado a lado, 2 arriba y abajo, 2×2, 3 o 4 lado a lado) y un **controlador de videowall HDMI**
+  no se pueden mostrar proyecciones distintas (es eléctrico: ningún programa lo evita). «❓ ¿Veo la
+  MISMA imagen en todas?» trae una prueba de 10 segundos con «Identificar pantallas» para saber si tu
+  caja copia (splitter) o reparte (videowall), y las salidas reales: videowall, o proyector y monitor
+  en dos salidas del PC con Windows + P → «Extender». Con el mosaico, la salida 1 lleva P1, P2… en
+  casillas (2 lado a lado, 2 arriba y abajo, 3 o 4 lado a lado, 2×2, 3×2, 2×3, 6 lado a lado, 4×2,
+  8 lado a lado, 3×3, 4×3 y 4×4: hasta 16) y un **controlador de videowall HDMI**
   (2×2, 1×4…) o un **adaptador multipantalla** (tipo TripleHead2Go) corta cada casilla hacia su
   pantalla. Funciona en Windows, Mac, navegador y en el HDMI del móvil Android. **Contenido distinto
   en cada pantalla**: al encender el mosaico, lo que había pasa a P1 y cada pantalla recibe su
@@ -271,7 +296,7 @@ GPU muestra «no disponible» si Windows no lo expone.
   grande en cada una durante unos segundos. Se respetan el brillo, el estrobo y
   el ON/OFF de cada pantalla; los efectos de color por pantalla no. Sin aparato extra, cada salida
   física del PC (puertos de la tarjeta gráfica, hub DisplayPort MST o adaptadores USB → HDMI) es
-  una pantalla P2–P4 aparte.
+  una pantalla P2, P3… aparte.
 - **Proyección interactiva (cualquier cámara o sensor)**: una cámara apuntando a la persona o al
   artista convierte su silueta en animación en tiempo real con IA (MediaPipe,
   incluida en la app, funciona sin internet): silueta animada, contorno neón,
@@ -489,7 +514,7 @@ toca el sistema (lo que en Windows hace `window.LumaDesktop` y en Android
 | Función | Windows | Android |
 |---|---|---|
 | Salida al proyector (P1) | Ventana a pantalla completa | **Igual** (HDMI / USB-C / inalámbrica con `Presentation`) |
-| Salidas P2-P4 | Ventanas en otros monitores | **Adaptado:** un teléfono tiene una sola salida externa, pero con el **mosaico** lleva P1…P4 en casillas por ese HDMI hacia un controlador de videowall |
+| Salidas P2…P16 | Ventanas en otros monitores | **Adaptado:** un teléfono tiene una sola salida externa, pero con el **mosaico** lleva P1, P2… (hasta 16) en casillas por ese HDMI hacia un controlador de videowall |
 | Detectar proyector al enchufarlo | Sí | **Igual** |
 | Luces Art-Net / sACN / RDM | Servicio en proceso aparte | **Igual** (mismo motor, sockets UDP nativos) |
 | Interfaz USB-DMX (DMX USB Pro, FTDI) | Web Serial | **Adaptado:** USB host con cable OTG (`UsbDmx.kt`). **Sin probar todavía con hardware real**; si no responde, usa Art-Net por Wi-Fi |

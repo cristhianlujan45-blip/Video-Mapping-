@@ -50,6 +50,7 @@ export function buildCommands(app) {
   add("Editar", "flipH", "Espejo horizontal", () => A.flip("h"), { ic: "flipH", needsSel: true });
   add("Editar", "flipV", "Voltear vertical", () => A.flip("v"), { ic: "flipV", needsSel: true });
   add("Editar", "rotate", "Girar 90°", A.rotate90, { ic: "rotate", needsSel: true });
+  add("Editar", "squareUp", "Cuadrar la superficie (esquinas rectas)", A.squareUp, { keys: "Shift+Q", ic: "fit", needsSel: true });
   add("Editar", "mask", "Dibujar máscara", A.editMask, { ic: "mask", needsSel: true });
   add("Editar", "mesh", "Malla de deformación 4×3", () => A.setMesh(4, 3), { ic: "mesh", needsSel: true });
 
@@ -81,6 +82,7 @@ export function buildCommands(app) {
 
   add("Proyección", "output", "Proyectar (panel)", () => app.openTab("output"), { keys: "F", ic: "project" });
   add("Proyección", "outWindow", "Abrir ventana de salida", () => A.openWindow(1), { keys: "Ctrl+Shift+F", ic: "screen" });
+  add("Proyección", "board", "Organizar por pantallas (como Resolume)", () => app.openBoard?.(), { ic: "screen" });
   for (const n of [2, 3, 4]) add("Proyección", "outWindow" + n, `Abrir pantalla ${n}`, () => A.openWindow(n), { ic: "screen" });
   add("En vivo", "goAll", "GO: fundir todas las pantallas a lo siguiente", () => A.goAll(), { keys: "Enter", ic: "play" });
   add("En vivo", "randomAll", "Todas las pantallas al azar", () => A.randomAll(), { keys: "Shift+Enter", ic: "shuffle" });

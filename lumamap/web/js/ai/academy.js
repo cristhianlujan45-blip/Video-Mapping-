@@ -44,7 +44,7 @@ export const LEVELS = [
     { text: "Abre «Capas» y cambia el orden (la de arriba tapa a la de abajo).", tab: "layers", start: (app) => ({ o: app.S.project.surfaces.map(s => s.id).join() }), check: (app, b) => app.S.project.surfaces.map(s => s.id).join() !== b.o },
   ] },
   { level: 5, title: "Varios proyectores", steps: [
-    { text: "Abre «En vivo»: cada superficie elige por qué pantalla sale (P1-P4).", check: (app) => app.S.tab === "live" },
+    { text: "Abre «En vivo»: cada superficie elige por qué pantalla sale (P1, P2… hasta 16).", check: (app) => app.S.tab === "live" },
     { text: "Manda una superficie a la pantalla P2.", check: (app) => app.S.project.surfaces.some(s => s.screen === 2) },
     { text: "Abre la salida P2 y llévala al segundo proyector.", check: (app) => { try { return (app.perf?.().outputs || []).includes(2); } catch { return false; } } },
     { text: "Si los proyectores se solapan, en «Salida» usa Bordes suaves para fundir la unión.", tab: "output", check: (app) => Object.values(app.S.project.settings.output.softEdge || {}).some(v => typeof v === "number" && v > 0 && v < 2) },

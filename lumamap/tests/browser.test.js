@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB)/);
+setParts(/^(Salida por red|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -208,7 +208,7 @@ await test("biblioteca de efectos: aplicar «Contorno neón» y combinar «Espej
   await page.evaluate(() => { [...document.querySelectorAll("#panelBody .toggle")].find(t => /Combinar con el efecto actual/.test(t.textContent)).querySelector("input").click(); });   // Combinar
   // Se abre en «⭐ Destacadas»; «Espejo selfie» está en «Todas» (y en su categoría).
   assert.equal(await page.locator(".fxlib .chip", { hasText: "Espejo selfie" }).count(), 0, "las destacadas primero");
-  await page.locator("#panelBody .sec", { hasText: "Biblioteca de efectos" }).locator(".chip", { hasText: /^Todas$/ }).click();
+  await page.locator("#panelBody .sec", { hasText: "Biblioteca de efectos" }).locator(".chip", { hasText: /^Todas · \d+$/ }).click();
   await page.locator(".fxlib .chip", { hasText: "Espejo selfie" }).first().click();
   const fx = await page.evaluate(() => window.__lumamap.lookSel().fx);
   assert.equal(fx.edges, 1); assert.equal(fx.flipX, true);
@@ -596,7 +596,7 @@ await test("tutorial: botón 🎓 arriba y capítulos de nuevo proyecto, animaci
   await page.evaluate((keep) => { const a = window.__lumamap; a.setProject({ ...JSON.parse(JSON.stringify(keep)), surfaces: [], scenes: keep.scenes.map(sc => ({ ...sc, looks: {} })) }); a.edit(() => { a.S.project.settings.output.mosaic = ""; }); a.academy.start(24); }, keep);
   await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.openTab("output"); });
   await page.waitForFunction(() => window.__lumamap.academy.cur.i === 1);
-  await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).locator("summary").click();
+  await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).locator("summary").first().click();
   await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).locator("button", { hasText: "2 lado a lado" }).click();
   await page.waitForFunction(() => window.__lumamap.academy.cur.i === 2);
   await page.evaluate(() => { const a = window.__lumamap; a.actions.editScreen(2); const L = a.lookSel(); a.edit(() => { L.source = { type: "gen", gen: "plasma", color: "#12ab34", color2: "#0000ff" }; }); });
@@ -1428,7 +1428,7 @@ await test("📼 analógico y película: los presets (cine, VHS, tubo, LED, data
   assert.ok(r.genLum > 40 && r.gray < 25, `el generador sale en blanco y negro de cine (lum ${r.genLum}, color ${r.gray})`);
   // En el panel Efectos: su sección y la categoría de la biblioteca.
   await page.evaluate(() => { const a = window.__lumamap; if (!a.S.sel) a.select(a.S.project.surfaces[0].id); a.openTab(null); a.openTab("fx"); });
-  await page.locator("#panelBody .sec", { hasText: "Biblioteca de efectos" }).locator(".chip", { hasText: /^Analógico y película$/ }).click();
+  await page.locator("#panelBody .sec", { hasText: "Biblioteca de efectos" }).locator(".chip", { hasText: /Analógico y película · \d+$/ }).click();
   await page.locator(".fxlib .chip", { hasText: "Cinta VHS gastada" }).first().click();
   assert.equal(await page.evaluate(() => window.__lumamap.lookSel().fx.vhs), 0.9);
   await page.locator("#panelBody summary", { hasText: "Analógico y película (cine" }).waitFor();
@@ -2831,7 +2831,7 @@ await test("Mosaico: un solo HDMI lleva P1 y P2 en casillas distintas (para un v
   assert.equal(await page.evaluate(() => window.__lumamap.S.pattern), "grid");
   await page.waitForFunction(() => !window.__lumamap.S.pattern, null, { timeout: 5000 });
   await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.openTab("output"); });
-  await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).locator("summary").click();
+  await page.locator("#panelBody details", { hasText: "Varias pantallas con un solo HDMI" }).locator("summary").first().click();
   // Una sola superficie blanca a la vista.
   const sid = await page.evaluate(() => { const a = window.__lumamap, P = a.S.project, s = P.surfaces[0];
     window.__mosHidden = P.surfaces.filter(x => x.id !== s.id && !x.hidden).map(x => x.id);
@@ -3014,6 +3014,134 @@ await test("Videos HAP: un .mov Hap Q se importa sin convertir, se ve igual que 
     return { n, ok, e: v.error?.message || null }; });
   assert.ok(up.n > 0 && up.ok > 0 && !up.e, "el editor sube el fotograma " + JSON.stringify(up));
 });
+await test("Muchas pantallas: hasta 16, mosaico 4×4 y el tablero «Por pantalla» pone animación, efecto y forma sin cambiar de pestaña", async () => {
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.setProject(JSON.parse(JSON.stringify(a.templates.screen.build()))); });
+  // Mosaico 4×4 → 16 pantallas, cada una con su superficie
+  await page.evaluate(() => { const a = window.__lumamap; a.S.project.settings.output.mosaic = "4x4"; a.actions.splitScreens(16); a.openBoard(); });
+  await page.locator("#panelBody .sboard").waitFor();
+  assert.equal(await page.locator("#panelBody .sboard .scol[data-screen]:not([data-screen='0'])").count(), 16);
+  assert.ok(await page.evaluate(() => document.querySelector("#panel").classList.contains("wide")), "el panel se ensancha");
+  assert.equal(await page.locator("#panelBody .scolnew").count(), 0, "16 es el máximo: no ofrece más");
+  // P12: efecto, animación y forma desde su columna
+  const col = page.locator('#panelBody .scol[data-screen="12"]');
+  const sid = await col.locator(".scard").first().getAttribute("data-surface");
+  await col.locator(".sacts button", { hasText: "Efecto" }).click();
+  await page.locator("#modal.show .fxlib .chip").first().click();
+  await col.locator(".sacts button", { hasText: "Animación" }).click();
+  await page.locator("#modal.show .tile").nth(3).click();
+  await page.locator('#panelBody .scol[data-screen="12"] .sacts button', { hasText: "Forma" }).click();
+  await page.locator("#modal.show .tile", { hasText: "Estrella" }).first().click();
+  const r = await page.evaluate((id) => { const a = window.__lumamap, P = a.S.project, s = P.surfaces.find(x => x.id === id), l = a.lookSel();
+    const D = JSON.stringify(Object.values(l.fx)), fxOn = Object.entries(l.fx).some(([k, v]) => k !== "style" && typeof v === "number" && v !== 0 && v !== 1);
+    return { screen: s.screen, poly: s.type, name: s.name, src: l.source.type, fxOn, sel: a.S.sel === id, D }; }, sid);
+  assert.equal(r.screen, 12); assert.equal(r.poly, "poly", "con forma de estrella"); assert.ok(r.sel);
+  assert.ok(["gen", "shader"].includes(r.src)); assert.ok(r.fxOn, "efecto puesto");
+  // Proyecto sin mosaico: «＋ Añadir pantalla» y «＋ Poner contenido» en la nueva
+  await page.evaluate(() => { const a = window.__lumamap; a.setProject(JSON.parse(JSON.stringify(a.templates.screen.build()))); a.openBoard(); });
+  await page.locator("#panelBody .scolnew").click();
+  await page.locator('#panelBody .scol[data-screen="5"] .scoladd button').first().click();
+  assert.equal(await page.evaluate(() => window.__lumamap.S.project.surfaces.filter(s => s.screen === 5).length), 1);
+  assert.equal(await page.evaluate(async () => (await import("./js/model.js")).screenCount(window.__lumamap.S.project)), 5);
+  // Guía de la caja HDMI (splitter = copia) en Proyectar
+  await page.evaluate(() => window.__lumamap.openTab("output"));
+  assert.match(await page.locator("#panelBody").textContent(), /Splitter \/ duplicador HDMI/);
+  await page.evaluate(() => { const a = window.__lumamap; a.actions.setViewScreen(0); a.openTab(null); });
+});
+
+await test("Arrastrar con el ratón: la esquina va exacta (sin tirones: un cálculo por fotograma), el cursor avisa y «Cuadrar» endereza", async () => {
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.setProject(JSON.parse(JSON.stringify(a.templates.screen.build()))); a.select(a.S.project.surfaces[0].id); });
+  await page.waitForTimeout(300);
+  const c0 = await page.evaluate(() => { const a = window.__lumamap, s = a.surf(); return { p: { ...s.points[0] }, c: a.toClient(s.points[0]) }; });
+  // Ratón por encima de la esquina: cursor de precisión
+  await page.mouse.move(c0.c.x, c0.c.y); await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => document.querySelector("#ov").style.cursor), "crosshair");
+  const muts = await page.evaluate(() => { window.__muts = 0; window.__mo = new MutationObserver(r => { window.__muts += r.length; }); window.__mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); });
+  await page.mouse.down();
+  for (let i = 1; i <= 20; i++) await page.mouse.move(c0.c.x + i * 3, c0.c.y + i * 2);
+  await page.mouse.up();
+  const r = await page.evaluate(() => { window.__mo.disconnect(); const a = window.__lumamap, s = a.surf(); return { p: { ...s.points[0] }, c: a.toClient(s.points[0]), muts: window.__muts, undo: a.S.history?.canUndo ?? null }; });
+  assert.ok(Math.abs(r.c.x - (c0.c.x + 60)) < 1.5 && Math.abs(r.c.y - (c0.c.y + 40)) < 1.5, "la esquina sigue al ratón: " + JSON.stringify(r.c) + " vs " + JSON.stringify(c0.c));
+  assert.ok(r.muts < 120, "casi nada de la página se rehace al arrastrar: " + r.muts);
+  // Encima de la superficie (no en una esquina): cursor de mover; arrastrar desde el centro la mueve
+  const mid = await page.evaluate(() => { const a = window.__lumamap, s = a.surf(); const c = s.points.reduce((o, p) => ({ x: o.x + p.x / s.points.length, y: o.y + p.y / s.points.length }), { x: 0, y: 0 }); return { c: a.toClient(c), p0: { ...s.points[3] } }; });
+  await page.mouse.move(mid.c.x, mid.c.y); await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => document.querySelector("#ov").style.cursor), "move");
+  await page.mouse.down(); await page.mouse.move(mid.c.x - 40, mid.c.y + 10, { steps: 6 }); await page.mouse.up();
+  const moved = await page.evaluate(() => ({ ...window.__lumamap.surf().points[3] }));
+  assert.ok(Math.hypot(moved.x - mid.p0.x, moved.y - mid.p0.y) > 10, "se movió desde el centro");
+  // La salida recibe el proyecto completo al soltar (y la geometría durante el arrastre)
+  await page.waitForFunction(() => !window.__lumamap.S.geomDirty && !window.__lumamap.S.dirty, null, { timeout: 5000 });
+  // Cuadrar: esquinas en ángulo recto
+  await page.locator("#selbar .btn", { hasText: "⊡" }).click();
+  const sq = await page.evaluate(() => { const s = window.__lumamap.surf(), cs = [0, s.cols - 1, s.cols * s.rows - 1, (s.rows - 1) * s.cols].map(i => s.points[i]); return cs; });
+  assert.ok(Math.abs(sq[0].y - sq[1].y) < 1e-6 && Math.abs(sq[0].x - sq[3].x) < 1e-6 && Math.abs(sq[1].x - sq[2].x) < 1e-6, "rectángulo recto: " + JSON.stringify(sq));
+});
+
+await test("Micrófono: elegir la entrada (USB, interfaz, mezcla estéreo), medidor de entrada y sensibilidad que se recuerda", async () => {
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.openTab("audio"); });
+  const pick = page.locator("#panelBody .micpick select");
+  await pick.waitFor();
+  assert.match(await pick.locator("option").first().textContent(), /predeterminado/);
+  await page.locator("#panelBody .bigbtn", { hasText: "Escuchar la música" }).click();
+  await page.waitForFunction(() => window.__lumamap.audio().active, null, { timeout: 10000 });
+  assert.ok(await page.locator("#panelBody .meter", { hasText: "Entrada" }).count());
+  await page.waitForFunction(() => document.querySelectorAll("#panelBody .micpick option").length >= 2, null, { timeout: 5000 }).catch(() => {});
+  const dev = await page.evaluate(() => [...document.querySelectorAll("#panelBody .micpick option")].map(o => o.value).find(Boolean) || "");
+  if (dev) {
+    await pick.selectOption(dev);
+    await page.waitForFunction((d) => window.__lumamap.audio().device === d && window.__lumamap.audio().active, dev, { timeout: 10000 });
+  }
+  await page.evaluate(() => window.__lumamap.audio().setGain(1.7));
+  assert.equal(await page.evaluate(() => localStorage.getItem("lumamap:audioGain")), "1.7");
+  await page.evaluate(() => { const au = window.__lumamap.audio(); au.setGain(1); au.stop(); au.setDevice(""); window.__lumamap.openTab(null); });
+});
+
+await test("Cámara principal: elegida una vez (USB, externa, móvil o Wi-Fi), la usan todas las funciones de cámara", async () => {
+  const r = await page.evaluate(async () => {
+    const S = await import("./js/sources.js");
+    const list = (await S.listCameras()).filter(c => c.kind !== "ip" && c.kind !== "phone");
+    const id = list[0]?.id;
+    if (!id) return { skip: true };
+    S.stopCamera();
+    S.setMainCamera(id);
+    const cam = await S.getCamera("default");          // lo que piden Interactivo, efectos de cámara, sensores…
+    const same = S.cameraIfReady() === cam;
+    const key = cam.key;
+    S.setMainCamera(""); S.stopCamera();
+    return { key, id, same, stored: localStorage.getItem("lumamap:mainCam") };
+  });
+  if (r.skip) return;
+  assert.equal(r.key, r.id, "«la cámara» = la principal elegida");
+  assert.ok(r.same);
+  assert.equal(r.stored, "");
+  // Elegir una cámara concreta en Contenido la hace principal si aún no había una
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.select(null); a.actions.addShape("rect"); a.actions.setSource({ type: "camera" }); a.openTab("content"); });
+  const sel = page.locator("#panelBody .campick select");
+  await sel.waitFor();
+  await page.waitForFunction(() => document.querySelectorAll("#panelBody .campick option").length >= 2, null, { timeout: 5000 });
+  const v = await page.evaluate(() => [...document.querySelectorAll("#panelBody .campick option")].map(o => o.value).find(Boolean));
+  await sel.selectOption(v);
+  assert.equal(await page.evaluate(() => localStorage.getItem("lumamap:mainCam")), v);
+  await page.evaluate(async () => { const S = await import("./js/sources.js"); S.setMainCamera(""); S.stopCamera(); const a = window.__lumamap; a.actions.remove(); a.openTab(null); });
+});
+
+await test("Efectos ordenados: «Puesto ahora» arriba con ✕ para quitar cada uno, biblioteca por grupos con icono y ajustes a mano después", async () => {
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.setProject(JSON.parse(JSON.stringify(a.templates.screen.build()))); a.select(a.S.project.surfaces[0].id); a.openTab("fx"); });
+  const body = page.locator("#panelBody");
+  await body.locator(".fxactive").waitFor();
+  assert.match(await body.locator(".fxactive").textContent(), /Sin efectos/);
+  const order = await page.evaluate(() => { const t = document.querySelector("#panelBody").textContent; return ["Puesto ahora", "Sin efectos", "Biblioteca de efectos", "Ajustar a mano", "Brillo", "Cámara y comparar"].map(x => t.indexOf(x)); });
+  assert.ok(order[2] > Math.max(order[0], order[1]) && order[3] > order[2] && order[4] > order[3] && order[5] > order[4], "orden: " + order);
+  assert.ok(await body.locator(".chips .chip", { hasText: "🌀 Distorsión" }).count(), "grupos con icono");
+  await body.locator(".fxlib .chip", { hasText: "Contorno neón" }).first().click();
+  await body.locator(".fxactive .chip").first().waitFor();
+  const n = await body.locator(".fxactive .chip").count();
+  assert.ok(n >= 1);
+  await body.locator(".fxactive .chip").first().click();
+  assert.ok(await body.locator(".fxactive .chip").count() < n || await body.locator(".fxactive", { hasText: "Sin efectos" }).count(), "✕ quita ese efecto");
+  await page.evaluate(() => window.__lumamap.openTab(null));
+});
+
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));
 
 await browser.close();

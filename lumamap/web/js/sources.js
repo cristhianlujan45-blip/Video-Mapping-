@@ -205,13 +205,29 @@ const cams = new Map();      // clave -> { el, stream, source, frameKey, kind, k
 const opening = new Map();   // clave -> Promise
 let facing = (() => { try { return localStorage.getItem("lumamap:camFacing") || "environment"; } catch { return "environment"; } })();
 export const cameraFacing = () => facing;
+/**
+ * Cámara principal: la que usa TODO lo que pide «la cámara» sin elegir una concreta (Contenido →
+ * Cámara, efectos de cámara, Interactivo, sensores, tracking…). Puede ser una USB, una capturadora,
+ * el móvil o una cámara Wi-Fi. Vacía = la del equipo (trasera/frontal en el móvil). Es de este
+ * equipo (cada ordenador tiene sus cámaras), no del proyecto.
+ */
+let mainCam = (() => { try { return localStorage.getItem("lumamap:mainCam") || ""; } catch { return ""; } })();
+export const mainCamera = () => mainCam;
+export function setMainCamera(id) {
+  id = id && id !== "default" ? String(id) : "";
+  if (id === mainCam) return;
+  mainCam = id;
+  try { localStorage.setItem("lumamap:mainCam", id); } catch {}
+}
+/** «default» (o vacío) → la cámara principal si hay una elegida. */
+const realKey = (key) => (!key || key === "default") && mainCam ? mainCam : (key || "default");
 /** Clave de la cámara que usa una fuente. */
 export const camKey = (src) => (src && src.camId) || "default";
 /** Cambia entre cámara trasera («environment») y frontal («user»). */
 export function setCameraFacing(f) {
   facing = f === "user" ? "user" : "environment";
   try { localStorage.setItem("lumamap:camFacing", facing); } catch {}
-  stopCamera("default");
+  stopCamera("default", { raw: true });   // la del equipo (no la principal elegida)
 }
 /** Video de una cámara (se abre una vez y se comparte). */
 /**
@@ -233,6 +249,7 @@ function dropStale(key) {
   return true;
 }
 export function getCamera(key = "default") {
+  key = realKey(key);
   dropStale(key);
   if (cams.has(key)) return Promise.resolve(cams.get(key));
   if (opening.has(key)) return opening.get(key);
@@ -269,6 +286,7 @@ export function getCamera(key = "default") {
   return p;
 }
 export function cameraIfReady(key = "default") {
+  key = realKey(key);
   if (dropStale(key)) { getCamera(key).catch(() => {}); return null; }
   const c = cams.get(key) || null;
   if (c?.ip) return c;
@@ -278,7 +296,7 @@ export function cameraIfReady(key = "default") {
 }
 const lost = new Map();      // clave -> cuándo se perdió
 /** ¿Esta cámara se desconectó (y aún no ha vuelto)? */
-export const cameraLost = (key = "default") => lost.has(key);
+export const cameraLost = (key = "default") => lost.has(realKey(key));
 if (typeof navigator !== "undefined" && navigator.mediaDevices?.addEventListener)
   navigator.mediaDevices.addEventListener("devicechange", () => { for (const k of lost.keys()) getCamera(k).catch(() => {}); });
 let offlineCanvas = null;
@@ -296,7 +314,8 @@ export function offlineImage() {
   return offlineCanvas;
 }
 /** Cierra una cámara (o todas si no se indica). */
-export function stopCamera(key) {
+export function stopCamera(key, { raw = false } = {}) {
+  if (key && !raw) key = realKey(key);
   for (const [k, c] of [...cams]) {
     if (key && k !== key) continue;
     if (c.ip) c.stop();

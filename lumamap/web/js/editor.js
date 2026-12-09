@@ -122,11 +122,13 @@ const surf = (id = S.sel) => (id && (S.project.surfaces.find(s => s.id === id) |
 const lookSel = () => (S.sel ? M.lookOf(scene(), S.sel) : null);
 app.scene = scene; app.surf = surf; app.lookSel = lookSel;
 
-function changed({ panel = false } = {}) {
-  S.dirty = true;
+function changed({ panel = false, geom = null } = {}) {
+  // Arrastrando una superficie solo cambia su geometría: a la salida van sus puntos (ligero) y
+  // no el proyecto entero en cada movimiento del ratón (eso daba tirones en el proyector).
+  if (geom) S.geomDirty = geom; else S.dirty = true;
   S.saveDue = performance.now() + 1200;
   if (panel) renderPanel();
-  updateChrome();
+  if (!geom) updateChrome();
 }
 let commitTimer = 0;
 function commit() {
@@ -162,6 +164,7 @@ function setProject(p, { keepHistory = false } = {}) {
   else if (app.stage3d) { closeWorkspace(app); }
 }
 app.setProject = setProject;
+app.templates = M.TEMPLATES;   // pruebas
 
 /** Añade una superficie; si se está editando una pantalla (P1, P2…), sale solo por esa. */
 function addSurf(P, s, source) {
@@ -501,6 +504,20 @@ A.rotateContent = (deg, absolute = false) => {
   l.fx.rotate = r;
   changed({ panel: true }); commit();
 };
+/**
+ * Cuadrar: las esquinas torcidas vuelven a un rectángulo recto con el mismo centro y el tamaño medio
+ * de sus lados (para empezar a ajustar desde algo limpio, o enderezar tras mover a mano).
+ */
+A.squareUp = () => {
+  const s = surf();
+  if (!s || s.locked || s.type !== "quad") return;
+  const [tl, tr, br, bl] = surfaceCorners(s).map(([x, y]) => ({ x, y }));
+  const w = (Math.hypot(tr.x - tl.x, tr.y - tl.y) + Math.hypot(br.x - bl.x, br.y - bl.y)) / 2;
+  const hgt = (Math.hypot(bl.x - tl.x, bl.y - tl.y) + Math.hypot(br.x - tr.x, br.y - tr.y)) / 2;
+  const c = { x: (tl.x + tr.x + br.x + bl.x) / 4, y: (tl.y + tr.y + br.y + bl.y) / 4 };
+  s.points = gridFromCorners(M.rectCorners(c.x - w / 2, c.y - hgt / 2, w, hgt), s.cols, s.rows);
+  changed({ panel: true }); commit(); toast("Cuadrada: esquinas rectas");
+};
 /** Un toque: la superficie ocupa toda la pantalla de salida y la imagen la llena. */
 A.fillFrame = () => {
   const s = surf();
@@ -540,7 +557,7 @@ const SPLIT_GENS = ["plasma", "tunnel", "rainbow", "fire", "stars", "clouds", "s
  */
 A.editScreen = (n) => {
   const P = S.project;
-  n = n || 0;
+  n = Math.max(0, Math.min(M.MAX_SCREENS, +n || 0));
   // Mosaico con todo en «Todas» (un proyecto de antes): primero, una superficie por pantalla.
   const g = M.mosaicGrid(P.settings.output.mosaic);
   if (n && g && !P.surfaces.some(x => !x.hidden && x.screen)) A.splitScreens(g.cols * g.rows);
@@ -593,7 +610,17 @@ A.setScreenCfg = (n, patch, live = false) => {
   Object.assign(sc, patch);
   if (live) { changed(); commitSoon(); } else { changed({ panel: true }); commit(); }
 };
-A.allScreens = (on) => { for (const n of [1, 2, 3, 4]) S.project.settings.screens[n].on = on; changed({ panel: true }); commit(); };
+/** Cuántas pantallas tiene el proyecto (1…16). No baja de las que usa alguna superficie o el mosaico. */
+A.setScreenCount = (n) => {
+  const P = S.project;
+  P.settings.screenCount = Math.max(1, Math.min(M.MAX_SCREENS, Math.round(n) || 1));
+  const real = M.screenCount(P);
+  if (real > P.settings.screenCount) toast(`No se puede bajar de ${real}: hay superficies o un mosaico que usan P${real}`);
+  P.settings.screenCount = real;
+  if (S.viewScreen > real) S.viewScreen = 0;
+  changed({ panel: true }); commit();
+};
+A.allScreens = (on) => { for (const n of M.ALL_SCREENS) S.project.settings.screens[n].on = on; changed({ panel: true }); commit(); };
 
 /* ---- sensores de cámara (interacción) ---- */
 const sensorFired = new Map();       // id -> último disparo (ms)
@@ -2513,6 +2540,11 @@ A.fitView = fitView;
 const pointers = new Map();
 let G = null; // gesto en curso
 
+/** Punto del proyecto → coordenadas de la ventana (lo inverso de toProject; para pruebas y ayudas). */
+app.toClient = (pt) => {
+  const r = $("#ov").getBoundingClientRect(), d = DPR(), v = currentView();
+  return { x: r.left + (pt.x * v.sx + v.tx) / d, y: r.top + (pt.y * v.sy + v.ty) / d };
+};
 function toProject(clientX, clientY) {
   const r = $("#ov").getBoundingClientRect(), d = DPR(), v = currentView();
   let cx = clientX - r.left, cy = clientY - r.top;
@@ -2591,7 +2623,7 @@ function haptic() { try { native?.haptic ? native.haptic() : navigator.vibrate?.
 function bindStage() {
   const ov = $("#ov");
   ov.addEventListener("pointerdown", onDown);
-  ov.addEventListener("pointermove", onMove);
+  ov.addEventListener("pointermove", queueMove);
   ov.addEventListener("pointerup", onUp);
   ov.addEventListener("pointercancel", onUp);
   ov.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") onUp(e); });
@@ -2779,6 +2811,42 @@ function startTwoFinger() {
   }
 }
 
+/**
+ * Los ratones de 500-1000 Hz mandan muchos movimientos por fotograma: se atiende solo el último
+ * de cada fotograma (la imagen se dibuja una vez por fotograma igualmente). Menos trabajo = el
+ * arrastre va fluido y la superficie no se queda atrás del ratón.
+ */
+let movePending = null, moveRaf = 0, hoverPending = null;
+function queueMove(e) {
+  if (!pointers.has(e.pointerId)) {
+    if (!hoverPending) requestAnimationFrame(() => { const h = hoverPending; hoverPending = null; if (h && !pointers.size) hoverCursor(h); });
+    hoverPending = e; return;
+  }
+  // Con dos dedos cuenta la posición de cada uno: se guarda ya y el gesto se calcula en el fotograma.
+  if (movePending && movePending.pointerId !== e.pointerId) onMove(movePending);
+  movePending = e;
+  if (!moveRaf) moveRaf = requestAnimationFrame(flushMove);
+}
+function flushMove() {
+  moveRaf = 0;
+  const e = movePending; movePending = null;
+  if (e) onMove(e);
+}
+/** Ratón sin pulsar: el cursor dice qué se moverá (esquina, lado, giro o toda la superficie). */
+let hoverWhat = "";
+function hoverCursor(e) {
+  if (e.pointerType !== "mouse" || S.mode !== "edit" || S.projecting || S.perfMode) { if (hoverWhat) { hoverWhat = ""; $("#ov").style.cursor = ""; } return; }
+  const p = toProject(e.clientX, e.clientY), s = surf();
+  let what = "";
+  if (s && !s.locked && !s.hidden) {
+    if (hitPoint(s, p, hitRadius()) >= 0) what = "crosshair";
+    else { const rh = rotHandle(s); if (rh && Math.hypot(rh.x - p.x, rh.y - p.y) < hitRadius(22)) what = "grab"; }
+    if (!what) { const eh = edgeHandles(s).find(h => Math.hypot(h.x - p.x, h.y - p.y) < hitRadius(22)); if (eh) what = Math.abs(eh.nx) > Math.abs(eh.ny) ? "ew-resize" : "ns-resize"; }
+  }
+  if (!what) { const hit = hitSurface(p); what = hit ? (hit.locked ? "not-allowed" : "move") : ""; }
+  if (what !== hoverWhat) { hoverWhat = what; $("#ov").style.cursor = what; }
+}
+
 function onMove(e) {
   if (!pointers.has(e.pointerId)) return;
   if (pressAt && Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 10) { clearTimeout(pressTimer); pressAt = null; }
@@ -2808,7 +2876,7 @@ function onMove(e) {
         const a = G.start[G.idx], k = Math.hypot(np.x - G.c.x, np.y - G.c.y) / Math.max(1, Math.hypot(a.x - G.c.x, a.y - G.c.y));
         transformPoints(G.start, G.c, k, 0).forEach((q, i) => { G.s.points[i].x = q.x; G.s.points[i].y = q.y; });
         G.moved = true; G.at = G.s.points[G.idx];
-        changed();
+        changed({ geom: G.s });
         break;
       }
       if (!e.altKey) np = snapPoint(np, G.s, G.linked);
@@ -2817,7 +2885,7 @@ function onMove(e) {
       old.x = np.x; old.y = np.y;
       for (const q of G.linked) { q.x += dx; q.y += dy; }
       G.moved = true; G.at = np;
-      changed();
+      changed(G.linked.length ? {} : { geom: G.s });
       break;
     }
     case "edge": {
@@ -2825,7 +2893,7 @@ function onMove(e) {
       pts.forEach((q, i) => { G.s.points[i].x = q.x; G.s.points[i].y = q.y; });
       for (const l of G.links) { l.op.x = l.x0 + pts[l.i].x - G.start[l.i].x; l.op.y = l.y0 + pts[l.i].y - G.start[l.i].y; }
       G.moved = true; G.at = { x: G.h.x + (p.x - G.p0.x), y: G.h.y + (p.y - G.p0.y) };
-      changed();
+      changed(G.links.length ? {} : { geom: G.s });
       break;
     }
     case "rotate": {
@@ -2836,7 +2904,7 @@ function onMove(e) {
       const pts = transformPoints(G.start, G.c, 1, deg * Math.PI / 180);
       pts.forEach((q, i) => { G.s.points[i].x = q.x; G.s.points[i].y = q.y; });
       G.deg = deg; G.moved = true;
-      changed();
+      changed({ geom: G.s });
       break;
     }
     case "move": {
@@ -2845,7 +2913,7 @@ function onMove(e) {
       if (!e.altKey) [dx, dy] = snapMove(G.start, dx, dy, G.s);
       G.start.forEach((q, i) => { G.s.points[i].x = q.x + dx; G.s.points[i].y = q.y + dy; });
       G.moved = true;
-      changed();
+      changed({ geom: G.s });
       break;
     }
     case "pinch": {
@@ -2856,7 +2924,7 @@ function onMove(e) {
       const pts = transformPoints(G.start, G.c, k, rot);
       for (let i = 0; i < pts.length; i++) { G.s.points[i].x = pts[i].x + mid.x - G.mid0.x; G.s.points[i].y = pts[i].y + mid.y - G.mid0.y; }
       G.moved = true;
-      changed();
+      changed({ geom: G.s });
       break;
     }
     case "view": {
@@ -2905,19 +2973,20 @@ function onMove(e) {
 }
 
 function onUp(e) {
+  if (movePending) { cancelAnimationFrame(moveRaf); moveRaf = 0; const m = movePending; movePending = null; onMove(m); }
   pointers.delete(e.pointerId);
   S.snapLines = null;
   clearTimeout(pressTimer); pressAt = null;
   if (!G) return;
   if (pointers.size === 1 && (G.type === "pinch" || G.type === "view")) {
     // Al levantar un dedo de dos, el gesto termina (no salta a mover).
-    if (G.type === "pinch") commit();
+    if (G.type === "pinch") { S.dirty = true; commit(); }
     G = { type: "idle" };
     return;
   }
   if (pointers.size > 0) return;
   switch (G.type) {
-    case "point": case "move": case "pinch": case "edge": case "rotate": if (G.moved) commit(); break;
+    case "point": case "move": case "pinch": case "edge": case "rotate": if (G.moved) { S.dirty = true; commit(); } break;
     case "pixmap": case "fixture": if (G.moved) { commit(); renderPanel(); } break;
     case "mask": commit(); break;
     case "draw": {
@@ -3113,20 +3182,25 @@ function updateChrome() {
   $("#projName").textContent = S.project.name;
   document.querySelector('[data-act="undo"]').disabled = !history.canUndo;
   document.querySelector('[data-act="redo"]').disabled = !history.canRedo;
-  document.querySelector('[data-act="play"]').innerHTML = icon(S.playing ? "pause" : "play");
+  // Solo se reescribe lo que cambia (antes se rehacía en cada movimiento del ratón).
+  const playBtn = document.querySelector('[data-act="play"]'), playK = S.playing ? "pause" : "play";
+  if (playBtn.dataset.k !== playK) { playBtn.dataset.k = playK; playBtn.innerHTML = icon(playK); }
   const live = S.output || S.projecting;
   const cta = $("#btnProject");
   cta.classList.toggle("live", !!live);
-  cta.innerHTML = icon("project") + `<span>${live ? "EN VIVO" : "Proyectar"}</span>`;
+  if (cta.dataset.k !== String(!!live)) { cta.dataset.k = String(!!live); cta.innerHTML = icon("project") + `<span>${live ? "EN VIVO" : "Proyectar"}</span>`; }
   document.querySelectorAll("#dock button").forEach(b => b.classList.toggle("on", b.dataset.tab ? b.dataset.tab === S.tab : !!S.tab && (b.dataset.more || "").split(" ").includes(S.tab)));
   // barra de selección
   const sb = $("#selbar");
   const showSel = s && !s.face3d && S.mode === "edit" && !S.projecting;
   sb.classList.toggle("show", !!showSel);
-  if (showSel) {
+  const selK = showSel ? s.id + ":" + !!s.locked + ":" + s.type : "";
+  if (showSel && sb.dataset.k !== selK) {
+    sb.dataset.k = selK;
     sb.innerHTML = "";
     sb.append(
       btn({ ic: "fit", kind: "icon", title: "Pantalla completa", onClick: A.fillFrame }),
+      s.type === "quad" ? btn({ label: "⊡", kind: "icon", title: "Cuadrar: deja la superficie recta (rectángulo), en el mismo sitio · Mayús+Q", onClick: A.squareUp }) : null,
       btn({ ic: "rotate", kind: "icon", title: "Girar 90°", onClick: () => A.rotateBy(90) }),
       btn({ ic: "copy", kind: "icon", title: "Duplicar", onClick: A.duplicate }),
       btn({ ic: s.locked ? "lock" : "unlock", kind: "icon", title: s.locked ? "Desbloquear" : "Bloquear", onClick: () => A.toggleLock() }),
@@ -3143,7 +3217,8 @@ function updateChrome() {
     if (scb.dataset.k !== key) {
       scb.dataset.k = key;
       scb.replaceChildren(...(showScr ? [h("span", {}, "Editando"),
-        ...[0, ...Array.from({ length: n }, (_, i) => i + 1)].map(k => h("button", { class: (S.viewScreen || 0) === k ? "on" : "", title: k ? `Poner contenido solo en P${k}` : "Ver todas las pantallas juntas", onclick: () => A.editScreen(k) }, k ? "P" + k : "Todas"))] : []));
+        ...[0, ...Array.from({ length: n }, (_, i) => i + 1)].map(k => h("button", { class: (S.viewScreen || 0) === k ? "on" : "", title: k ? `Poner contenido solo en P${k}` : "Ver todas las pantallas juntas", onclick: () => A.editScreen(k) }, k ? "P" + k : "Todas")),
+        ...(n < M.MAX_SCREENS ? [h("button", { class: "add", title: `Añadir la pantalla P${n + 1} (hasta ${M.MAX_SCREENS})`, onclick: () => A.editScreen(n + 1) }, "＋")] : [])] : []));
     }
   }
   $("#nudge").classList.toggle("show", !!(s && S.point >= 0 && S.mode === "edit" && !s.locked && !S.projecting));
@@ -3205,6 +3280,8 @@ function openTab(id) {
   requestAnimationFrame(() => {}); // el escenario se reajusta en el siguiente fotograma
 }
 app.openTab = openTab;
+/** «🖥 Por pantalla»: el tablero con una columna por pantalla (En vivo). */
+app.openBoard = () => { S.liveSub = "screens"; if (S.tab === "live") renderPanel(); else openTab("live"); };
 
 function renderPanel() {
   if (!S.tab) return;
@@ -3217,6 +3294,8 @@ function renderPanel() {
   head.append(h("h2", {}, def.title(app)), btn({ ic: "close", kind: "icon", title: "Cerrar", onClick: () => openTab(null) }));
   body.innerHTML = "";
   body.append(def.render(app));
+  // El tablero «Por pantalla» necesita sitio: el panel se ensancha mientras se ve.
+  $("#panel").classList.toggle("wide", !!body.querySelector(".sboard"));
   body.scrollTop = scroll;
   markMappedControls();
 }
@@ -3494,8 +3573,13 @@ function tick(now) {
   } else rb.classList.remove("show");
 
   if (S.dirty) {
-    S.dirty = false;
+    S.dirty = false; S.geomDirty = null; S.lastFull = now;
     link.send({ t: "project", project: outProject() });
+  } else if (S.geomDirty) {
+    const gs = S.geomDirty; S.geomDirty = null;
+    // Por si una salida antigua no entiende «geom»: el proyecto entero, como mucho 4 veces por segundo.
+    if (now - (S.lastFull || 0) > 250) { S.lastFull = now; link.send({ t: "project", project: outProject() }); }
+    else link.send({ t: "geom", id: gs.id, points: gs.points.map(q => ({ x: q.x, y: q.y })) });
   }
   sendState();
   if (now - S.lastSync > 2000) {
@@ -3974,6 +4058,7 @@ async function init() {
   app.compositor = () => comp;   // pruebas: lo que dibujó cada fuente
   link = new Link("editor", onLinkMsg);
   audio = new AudioEngine();
+  audio.onLost = () => { toast("Se desconectó el micrófono: las animaciones siguen el BPM. Vuelve a enchufarlo y enciéndelo en Audio.", "err"); renderPanel(); };
   // Pistas de audio (multipista): cada parte de la música, su señal con ADSR.
   app.tracks = new TrackEngine({
     project: () => S.project,

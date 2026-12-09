@@ -300,7 +300,7 @@ const panel3d = {
       pl.append(h("div", { class: `item ${on ? "on" : ""}`, onclick: (e) => { if (e.target.closest("button")) return; st.select("projector", p.id); app.renderPanel(); } },
         h("span", {}, p.name, h("small", {}, ` · ${p.res[0]}×${p.res[1]} · P${p.screen}${used ? " · en salida" : ""}`))));
     }
-    if (!d.projectors.length) pl.append(hint("Añade un proyector y colócalo donde está el real. Luego sácalo por una pantalla (P1-P4)."));
+    if (!d.projectors.length) pl.append(hint("Añade un proyector y colócalo donde está el real. Luego sácalo por una pantalla (P1, P2…)."));
     wrapAdv.append(section("Proyectores", pl, btn({ label: "Añadir proyector", ic: "plus", kind: "block", onClick: () => { st.addProjector(); app.changed({ panel: true }); app.commit(); } })));
     const p = st.sel?.type === "projector" ? d.projectors.find(x => x.id === st.sel.id) : null;
     if (p) {
@@ -314,7 +314,7 @@ const panel3d = {
           h("label", { class: "field" }, h("span", { class: "lab" }, `Lejos (${uName})`), num(p.far * uK, (v) => { p.far = Math.max(p.near + 0.01, v / uK); changed(); })),
           h("label", { class: "field" }, h("span", { class: "lab" }, "Lens shift X/Y"), h("div", { class: "row" }, num(p.shift[0], (v) => { p.shift[0] = v; changed(); }, { w: 60 }), num(p.shift[1], (v) => { p.shift[1] = v; changed(); }, { w: 60 })))),
         hint(`Aspecto ${(p.res[0] / p.res[1]).toFixed(3)} · el frustum (pirámide) muestra lo que ilumina.`),
-        row(h("label", { class: "field" }, h("span", { class: "lab" }, "Salida"), selectEl([[1, "P1"], [2, "P2"], [3, "P3"], [4, "P4"]], p.screen, (v) => { p.screen = +v; changed(true); })),
+        row(h("label", { class: "field" }, h("span", { class: "lab" }, "Salida"), selectEl(M.ALL_SCREENS.map(n => [n, "P" + n]), p.screen, (v) => { p.screen = +v; changed(true); })),
           btn({ label: "Sacar por la salida", ic: "project", kind: "primary", onClick: () => app.actions.projectorToScreen(p.id, p.screen) })),
         row(btn({ label: "Ver desde el proyector", onClick: () => st.viewFromProjector(p.id) }),
           btn({ label: "Eliminar", ic: "trash", onClick: () => { st.remove(); app.changed({ panel: true }); app.commit(); } }))));

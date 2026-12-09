@@ -77,6 +77,13 @@ export class AudioEngine {
     this.bins = null;
     this.levels = { bass: 0, mid: 0, high: 0, level: 0, beat: 0, count: 0, bpm: 120, phase: 0, pos: 0, live: false, locked: false };
     this.peak = { bass: 0.05, mid: 0.05, high: 0.05, level: 0.05 };
+    // Ruido de fondo de cada banda (ventilador, gente hablando, zumbido): se resta para que el
+    // silencio no se convierta en «música» con la ganancia automática.
+    this.floor = { bass: 0, mid: 0, high: 0, level: 0 };
+    this.raw = { bass: 0, mid: 0, high: 0, level: 0 };   // señal del micrófono sin normalizar (medidor de entrada)
+    this.lastUpdate = null;
+    this.device = "";        // micrófono elegido ("" = el predeterminado del equipo)
+    this.onLost = null;      // aviso si el micrófono se desconecta
     this.prevBass = 0; this.fluxAvg = 0.01; this.bassAvg = 0;
     this.lastOnset = 0; this.onsets = []; this.onsetW = [];
     this.bpm = 120; this.detected = null;
@@ -90,7 +97,20 @@ export class AudioEngine {
     // Compensación de retardo (ms): adelanta el golpe visual para que caiga justo
     // con el sonido (el micrófono y el análisis llegan unos milisegundos tarde).
     this.offset = 60;
-    try { const o = localStorage.getItem("lumamap:audioOffset"); if (o !== null) this.offset = +o; } catch {}
+    try {
+      const o = localStorage.getItem("lumamap:audioOffset"); if (o !== null) this.offset = +o;
+      const g = localStorage.getItem("lumamap:audioGain"); if (g !== null && +g > 0) this.gain = +g;
+      this.device = localStorage.getItem("lumamap:micDevice") || "";
+    } catch {}
+  }
+
+  /** Sensibilidad (se recuerda para la próxima vez). */
+  setGain(g) { this.gain = Math.max(0.2, Math.min(4, +g || 1)); try { localStorage.setItem("lumamap:audioGain", String(this.gain)); } catch {} }
+  /** Elige el micrófono (USB, interfaz de audio, «Mezcla estéreo»…). Si ya escuchaba, cambia en caliente. */
+  async setDevice(id) {
+    this.device = id || "";
+    try { localStorage.setItem("lumamap:micDevice", this.device); } catch {}
+    if (this.stream) { this.stop(); await this.start(); }
   }
 
   setOffset(ms) { this.offset = ms; try { localStorage.setItem("lumamap:audioOffset", String(ms)); } catch {} }
@@ -118,9 +138,18 @@ export class AudioEngine {
   async start() {
     if (this.analyser) return;
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no permite usar el micrófono");
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
+    // Sin filtros del sistema: la cancelación de eco y la supresión de ruido se «comen» la música.
+    const base = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: this.device ? { ...base, deviceId: { exact: this.device } } : base });
+    } catch (e) {
+      if (!this.device) throw e;
+      // El micrófono guardado ya no está (desenchufado): el predeterminado.
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: base });
+    }
+    const track = this.stream.getAudioTracks()[0];
+    if (track) track.onended = () => { if (this.stream?.getAudioTracks()[0] === track) { this.stop(); this.onLost?.(); } };
+    this.floor = { bass: 0, mid: 0, high: 0, level: 0 };
     const AC = window.AudioContext || window.webkitAudioContext;
     this.ctx = new AC();
     if (this.ctx.state === "suspended") await this.ctx.resume().catch(() => {});
@@ -187,6 +216,9 @@ export class AudioEngine {
   update(now = performance.now()) {
     const L = this.levels;
     let onset = false;
+    // Paso en «fotogramas de 60 Hz»: igual de rápido a 30, 60 o 144 fps.
+    const k60 = this.lastUpdate != null ? Math.max(0.25, Math.min(6, (now - this.lastUpdate) / (1000 / 60))) : 1;
+    this.lastUpdate = now;
     if (this.analyser) {
       if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
       this.analyser.getByteFrequencyData(this.bins);
@@ -199,21 +231,28 @@ export class AudioEngine {
       };
       const raw = { bass: band(35, 180), mid: band(180, 2000), high: band(2000, 9000) };
       raw.level = (raw.bass + raw.mid + raw.high) / 3;
+      this.raw = raw;
       for (const k of ["bass", "mid", "high", "level"]) {
+        // Ruido de fondo: baja al instante con el silencio y sube muy despacio (~30 s).
+        const f = this.floor[k];
+        this.floor[k] = raw[k] < f || !f ? raw[k] : f + (raw[k] - f) * (1 - 0.9995 ** k60);
+        const sig = Math.max(0, raw[k] - this.floor[k]);
         // Ganancia automática: el pico decae despacio y se adapta al volumen de la sala.
-        this.peak[k] = Math.max(raw[k], this.peak[k] * 0.997, 0.015);
-        const v = Math.min(1, (raw[k] / this.peak[k]) * this.gain);
-        L[k] = v > L[k] ? v : L[k] * 0.8 + v * 0.2;
+        this.peak[k] = Math.max(sig, this.peak[k] * 0.997 ** k60, 0.05);
+        const v = Math.min(1, (sig / this.peak[k]) * this.gain);
+        L[k] = v > L[k] ? v : L[k] * 0.8 ** k60 + v * (1 - 0.8 ** k60);
       }
       // Golpe = subida brusca de graves (flujo espectral) frente a su media reciente.
       // Umbral relativo: funciona igual con música baja o alta.
       const flux = Math.max(0, raw.bass - this.prevBass);
       this.prevBass = raw.bass;
-      this.fluxAvg = this.fluxAvg * 0.96 + flux * 0.04;
-      this.bassAvg = this.bassAvg * 0.98 + raw.bass * 0.02;
+      this.fluxAvg = this.fluxAvg * 0.96 ** k60 + flux * (1 - 0.96 ** k60);
+      this.bassAvg = this.bassAvg * 0.98 ** k60 + raw.bass * (1 - 0.98 ** k60);
       const minGap = this.detected ? Math.max(220, 60000 / this.detected * 0.55) : 230;
       const strong = flux > Math.max(0.004, this.fluxAvg * (2.2 / this.gain)) && raw.bass > this.bassAvg * 0.9;
-      if (strong && raw.bass > 0.01 && now - this.lastOnset > minGap) {
+      // (y por encima del ruido de fondo: una tos o un portazo en silencio no cuentan como música)
+      const bassSig = raw.bass - this.floor.bass;
+      if (strong && bassSig > Math.max(0.03, this.peak.bass * 0.3) && now - this.lastOnset > minGap) {
         onset = true;
         this.lastOnset = now;
         this.onsets.push(now);

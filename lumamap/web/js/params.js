@@ -11,7 +11,7 @@
 //   deshacer). Las demás mezclas (sumar, multiplicar, máximo, mínimo) y las fuentes
 //   continuas (audio, tracking) se aplican como modulación en cada fotograma sin
 //   tocar el valor guardado (modList() / applyModList()).
-import { lookOf, currentScene, createLook, normalizeMapping, DEFAULT_BANKS, defaultControl, normalizeControl } from "./model.js";
+import { lookOf, currentScene, createLook, normalizeMapping, DEFAULT_BANKS, defaultControl, normalizeControl, screenNums } from "./model.js";
 export { normalizeMapping, DEFAULT_BANKS, defaultControl, normalizeControl };
 
 /** Rangos de los efectos (los usan el panel Efectos y el motor). [nombre, min, max, paso, defecto] */
@@ -216,7 +216,7 @@ export function catalog(app) {
   const S = app.S, out = [];
   const items = (ids) => ids.map(id => describe(app, id)).filter(Boolean).map(d => ({ id: d.id, name: d.name, kind: d.kind }));
   out.push({ group: "General", items: items(Object.keys(GLOBAL).map(k => "global/" + k)) });
-  out.push({ group: "Pantallas", items: items([1, 2, 3, 4].flatMap(n => [`screen/${n}/master`, `screen/${n}/on`])) });
+  out.push({ group: "Pantallas", items: items(screenNums(S.project).flatMap(n => [`screen/${n}/master`, `screen/${n}/on`])) });
   out.push({ group: "Escenas", items: items(S.project.scenes.map((_, i) => "scene/" + i)) });
   const surfIds = (sid) => [...Object.keys(SURF).map(k => `surf/${sid}/${k}`), ...Object.keys(FX_RANGE).map(k => `surf/${sid}/fx/${k}`)];
   if (S.sel) {

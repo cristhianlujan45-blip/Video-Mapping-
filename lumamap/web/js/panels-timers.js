@@ -3,7 +3,7 @@
 // (todas a la vez, una tras otra, alternar, persecución) y una lista de pasos
 // con su tiempo, que se puede editar a mano. Igual en Windows, Android y navegador.
 import { h, row, btn, toggle, segmented, hint, toast } from "./ui.js";
-import { uid } from "./model.js";
+import { uid, screenNums } from "./model.js";
 import { TIMER_TEMPLATES, templateSteps, timerTargets, targetName, fmtTime, parseTime, sortSteps, cycleLength } from "./timers.js";
 
 const ui = { gap: 5, who: "screens" };
@@ -32,7 +32,7 @@ export function timersSection(app) {
     btn({ label: "Desde el principio", ic: "restart", kind: "wide", disabled: !c.steps.length, onClick: () => T.start() })));
 
   // Plantillas de un toque.
-  const screensUsed = [1, 2, 3, 4].filter(n => n === 1 || P.surfaces.some(s => (s.screen || 0) === n)).map(n => `screen:${n}`);
+  const screensUsed = screenNums(P).filter(n => n === 1 || P.surfaces.some(s => (s.screen || 0) === n)).map(n => `screen:${n}`);
   const targetsFor = () => ui.who === "surfaces" ? P.surfaces.map(s => `surface:${s.id}`) : screensUsed.length > 1 ? screensUsed : ["screen:1", "screen:2"];
   wrap.append(h("div", { class: "lbl" }, "Plantillas: un toque y listo"),
     segmented({ options: [["screens", "Pantallas"], ["surfaces", "Superficies"]], value: ui.who, small: true, onChange: (v) => { ui.who = v; app.renderPanel(); } }),

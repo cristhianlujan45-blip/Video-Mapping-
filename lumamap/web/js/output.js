@@ -88,6 +88,10 @@ const link = new Link("output", async (m) => {
     for (const id of [...pool.items.keys()]) if (!project.media.some(md => md.id === id)) pool.remove(id);
     hud.querySelector("small").textContent = hudText();
     resize();
+  } else if (m.t === "geom") {
+    // Arrastrando en el editor: solo cambian los puntos de una superficie (sin rehacer el proyecto).
+    const s = project?.surfaces.find(x => x.id === m.id);
+    if (s && Array.isArray(m.points) && m.points.length === s.points.length) m.points.forEach((q, i) => { s.points[i].x = q.x; s.points[i].y = q.y; });
   } else if (m.t === "state") {
     const wasPlaying = st.playing;
     st = { ...st, ...m.state };

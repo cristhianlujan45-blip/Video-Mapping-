@@ -5,6 +5,7 @@
 // que varios pueden usarse a la vez y controlar cosas distintas.
 import { h, row, btn, hint, toast } from "./ui.js";
 import { describe } from "./params.js";
+import { screenNums } from "./model.js";
 
 const ui = { target: "global/go" };
 
@@ -17,7 +18,7 @@ function quickTargets(app) {
     ["surf/sel/opacity", "Opacidad de la superficie elegida"], ["surf/sel/random", "Superficie elegida: siguiente al azar"],
   ];
   P.scenes.slice(0, 12).forEach((sc, i) => out.push([`scene/${i}`, `Ir a la escena «${sc.name}»`]));
-  [1, 2, 3, 4].forEach(n => { if (P.settings.screens?.[n]) out.push([`screen/${n}/on`, `Pantalla ${n}: encender / apagar`]); });
+  screenNums(P).forEach(n => { if (P.settings.screens?.[n]) out.push([`screen/${n}/on`, `Pantalla ${n}: encender / apagar`]); });
   P.surfaces.slice(0, 12).forEach(s => out.push([`surf/${s.id}/hidden`, `«${s.name}»: mostrar / ocultar`], [`surf/${s.id}/go`, `«${s.name}»: GO`]));
   (P.settings.control.macros || []).forEach(m => out.push([`macro/${m.id}`, `Macro «${m.name}»`]));
   return out;

@@ -4,7 +4,7 @@
 // hacer que se enciendan una tras otra, alternarlas o poner cada tiempo a mano.
 // Se repite en bucle si se quiere y puede empezar sola al abrir el proyecto o a
 // una hora del día (instalaciones). Igual en Windows, Android y el navegador.
-import { uid, lookOf, currentScene, defaultTimers, normalizeTimers } from "./model.js";
+import { uid, lookOf, currentScene, defaultTimers, normalizeTimers, screenNums } from "./model.js";
 export { defaultTimers, normalizeTimers };
 
 /** «75» → «01:15». */
@@ -23,7 +23,7 @@ export function parseTime(v) {
 export function timerTargets(project) {
   return [
     ["screens", "Todas las pantallas"],
-    ...[1, 2, 3, 4].map(n => [`screen:${n}`, `Pantalla ${n}`]),
+    ...screenNums(project).map(n => [`screen:${n}`, `Pantalla ${n}`]),
     ...project.surfaces.map(s => [`surface:${s.id}`, `Superficie «${s.name}»`]),
   ];
 }
@@ -35,7 +35,7 @@ export function targetName(project, target) {
 export function applyStep(app, step) {
   const P = app.S.project, A = app.actions;
   const [kind, id] = step.target.split(":");
-  if (kind === "screens") { for (const n of [1, 2, 3, 4]) P.settings.screens[n].on = step.on; app.changed({ panel: app.S.tab === "live" }); app.commitSoon?.(); }
+  if (kind === "screens") { for (const n of Object.keys(P.settings.screens)) P.settings.screens[n].on = step.on; app.changed({ panel: app.S.tab === "live" }); app.commitSoon?.(); }
   else if (kind === "screen") A.setScreenCfg(+id, { on: step.on }, true);
   else if (kind === "surface") {
     const s = P.surfaces.find(x => x.id === id);

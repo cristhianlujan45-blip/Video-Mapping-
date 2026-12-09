@@ -7,6 +7,7 @@ import { h, section, row, btn, slider, segmented, toggle, swatches, hint, toast,
 import { FIXTURE_TYPES, CHANNEL_TYPES, TEST_COLORS, PROBE_ANSWERS } from "./dmx.js";
 import { COLOR_ORDERS, channelsPerPixel, splitPortAddress, portAddress } from "./dmxproto.js";
 import { surfaceOutline, bbox } from "./math.js";
+import { ALL_SCREENS } from "./model.js";
 import { LIGHT_FX, LIGHT_FX_CATEGORIES, MOVES, findFx, defaultLightFx, prepareFx } from "./lightfx.js";
 
 const ui = { monUniverse: 1, monPct: false, open: {}, target: "all", cat: LIGHT_FX_CATEGORIES[0] };
@@ -423,7 +424,7 @@ const lights = {
         pm.source === "video" ? h("div", {},
           field("Muestreo", segmented({ options: [["average", "Área de cada LED"], ["point", "Centro"], ["avg", "Color medio"]], small: true, value: pm.average ? "avg" : pm.sampling,
             onChange: (v) => set(() => { pm.average = v === "avg"; pm.sampling = v === "avg" ? "average" : v; }, false) })),
-          field("Pantalla de origen", selectEl([[1, "P1"], [2, "P2"], [3, "P3"], [4, "P4"]], pm.screen || 1, (v) => set(() => { pm.screen = +v; }, false))),
+          field("Pantalla de origen", selectEl(ALL_SCREENS.map(n => [n, "P" + n]), pm.screen || 1, (v) => set(() => { pm.screen = +v; }, false))),
           slider({ label: "Brillo", min: 0, max: 3, value: pm.brightness, def: 1, fmt: pct, onInput: upd("brightness") }),
           slider({ label: "Contraste", min: 0, max: 3, value: pm.contrast, def: 1, fmt: pct, onInput: upd("contrast") }),
           slider({ label: "Saturación", min: 0, max: 3, value: pm.saturation, def: 1, fmt: pct, onInput: upd("saturation") }),

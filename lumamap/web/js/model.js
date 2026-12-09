@@ -14,6 +14,11 @@ import { defaultDeck, normalizeDeck } from "./deck.js";
 import { DEFAULT_PLAY, normalizePlay } from "./transport.js";
 
 import { normalizeNetworks } from "./td/graph.js";
+
+/** Hasta cuántas pantallas de salida (P1…P16): hay locales con muchas pantallas. */
+export const MAX_SCREENS = 16;
+export const ALL_SCREENS = Array.from({ length: MAX_SCREENS }, (_, i) => i + 1);
+
 export const VERSION = 2;
 
 let uidCounter = 1;
@@ -594,7 +599,12 @@ P("Estilos", "Trazo neón", { style: "trazo", styleGlow: 0.9 });
 P("Estilos", "Polvo de estrellas", { style: "polvo", styleSize: 0.25, styleGlow: 0.8 });
 
 export const FX_LIBRARY = L;
-export const FX_CATEGORIES = [...new Set(L.map(x => x.cat))];
+const FX_ORDER = ["Color", "Luz", "Movimiento", "Distorsión", "Caleidoscopio", "Glitch", "Retro", "Analógico y película", "Estilos", "Cámara, fotos y videos"];
+export const FX_CATEGORIES = [...new Set(L.map(x => x.cat))].sort((a, b) => (FX_ORDER.indexOf(a) + 1 || 99) - (FX_ORDER.indexOf(b) + 1 || 99));
+/** Nombre con icono de cada grupo de efectos (para los botones de categoría). */
+export const FX_CAT_LABEL = { "Color": "🎨 Color", "Luz": "💡 Luz", "Movimiento": "🔄 Movimiento", "Distorsión": "🌀 Distorsión", "Caleidoscopio": "🔮 Caleidoscopio",
+  "Glitch": "📺 Glitch", "Retro": "🕹 Retro", "Analógico y película": "📼 Analógico y película", "Estilos": "✨ Estilos (ASCII, Matrix…)", "Cámara, fotos y videos": "📷 Para cámara, fotos y videos" };
+export const fxCatLabel = (c) => FX_CAT_LABEL[c] || c;
 /** Compatibilidad: nombre → función que devuelve el cambio. */
 export const FX_PRESETS = Object.fromEntries(L.map(x => [x.name, () => ({ ...x.fx })]));
 
@@ -910,8 +920,9 @@ export function defaultSettings() {
     // Grabar: formato (auto | mp4 | h265 | webm), qué suena (lo que escucha LumaMap y las pistas:
     // "all" o [ids]) y el audio también aparte en .wav.
     record: { height: 1080, fps: 30, mbps: 12, format: "auto", heard: true, tracks: "all", wav: false },
-    // Pantallas de salida 1-4: encendida, brillo y efecto propio de cada una.
-    screens: Object.fromEntries([1, 2, 3, 4].map(n => [n, defaultScreen()])),
+    // Pantallas de salida 1…16: encendida, brillo y efecto propio de cada una.
+    screens: Object.fromEntries(ALL_SCREENS.map(n => [n, defaultScreen()])),
+    screenCount: 4,
     // Sensores de cámara (interacción): [{ id, camId, zone, sens, action, target, cooldown }]
     sensors: [],
     // Encender / apagar pantallas y superficies por tiempos
@@ -937,14 +948,16 @@ export function defaultSettings() {
  */
 export const MOSAIC_LAYOUTS = [
   ["", "No (una pantalla)"], ["2x1", "2 lado a lado"], ["1x2", "2 arriba y abajo"],
-  ["2x2", "4 en cuadrícula 2×2"], ["3x1", "3 lado a lado"], ["4x1", "4 lado a lado"],
+  ["3x1", "3 lado a lado"], ["4x1", "4 lado a lado"], ["2x2", "4 en 2×2"],
+  ["3x2", "6 en 3×2"], ["2x3", "6 en 2×3"], ["6x1", "6 lado a lado"], ["4x2", "8 en 4×2"],
+  ["8x1", "8 lado a lado"], ["3x3", "9 en 3×3"], ["4x3", "12 en 4×3"], ["4x4", "16 en 4×4"],
 ];
-/** "2x2" → { cols: 2, rows: 2 } (máx. 4 casillas, las pantallas P1…P4) o null. */
+/** "3x2" → { cols: 3, rows: 2 } (de 2 a 16 casillas, las pantallas P1…P16) o null. */
 export function mosaicGrid(v) {
-  const m = /^([1-4])x([1-4])$/.exec(String(v || ""));
+  const m = /^([1-8])x([1-8])$/.exec(String(v || ""));
   if (!m) return null;
   const cols = +m[1], rows = +m[2];
-  return cols * rows >= 2 && cols * rows <= 4 ? { cols, rows } : null;
+  return cols * rows >= 2 && cols * rows <= MAX_SCREENS ? { cols, rows } : null;
 }
 /**
  * Casillas del mosaico en un lienzo de cw×ch píxeles: [{ screen, x, y, w, h }] (y desde arriba),
@@ -959,6 +972,18 @@ export function mosaicTiles(grid, cw, ch) {
     out.push({ screen: r * grid.cols + c + 1, x: xs[c], y: ys[r], w: xs[c + 1] - xs[c], h: ys[r + 1] - ys[r] });
   return out;
 }
+
+/**
+ * Cuántas pantallas tiene el proyecto: las que pidió el usuario (settings.screenCount, 4 al
+ * empezar), las del mosaico y la más alta que usa alguna superficie o un proyector 3D.
+ */
+export function screenCount(P) {
+  const g = mosaicGrid(P?.settings?.output?.mosaic);
+  const used = Math.max(0, ...(P?.surfaces || []).map(x => +x.screen || 0), ...(P?.stage3d?.projectors || []).map(x => +x.screen || 0));
+  return Math.max(1, Math.min(MAX_SCREENS, Math.max(+P?.settings?.screenCount || 4, g ? g.cols * g.rows : 0, used)));
+}
+/** [1, 2, …, N] con las pantallas del proyecto. */
+export const screenNums = (P) => ALL_SCREENS.slice(0, screenCount(P));
 
 export const defaultScreen = () => ({ on: true, master: 1, fx: "none", strobe: 0 });
 
@@ -1168,7 +1193,8 @@ export function normalizeProject(json) {
     react: { ...D.react, ...(st.react || {}) },
     output: { ...D.output, ...(st.output || {}), softEdge: { ...D.output.softEdge, ...(st.output?.softEdge || {}) } },
     record: { ...D.record, ...(st.record || {}) },
-    screens: Object.fromEntries([1, 2, 3, 4].map(n => [n, { ...defaultScreen(), ...(st.screens?.[n] || {}) }])),
+    screens: Object.fromEntries(ALL_SCREENS.map(n => [n, { ...defaultScreen(), ...(st.screens?.[n] || {}) }])),
+    screenCount: Math.max(1, Math.min(MAX_SCREENS, Math.round(+st.screenCount || 0) || 4)),
     sensors: Array.isArray(st.sensors) ? st.sensors : [],
     timers: normalizeTimers(st.timers),
     control: normalizeControl(st.control),

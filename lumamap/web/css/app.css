@@ -50,7 +50,11 @@ small{color:var(--dim);font-size:12px;}
 #selbar{position:absolute;top:10px;left:10px;display:none;gap:4px;background:#000b;border:1px solid var(--line);border-radius:14px;padding:4px;backdrop-filter:blur(6px);z-index:2;}
 #selbar.show{display:flex;}
 #scrbar{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:none;gap:4px;align-items:center;background:#000b;border:1px solid var(--line);border-radius:14px;padding:4px 6px;backdrop-filter:blur(6px);z-index:2;font-size:13px;}
-#scrbar.show{display:flex;}
+#scrbar.show{display:flex;flex-wrap:wrap;justify-content:center;max-width:92%;}
+#scrbar button.add{border-style:dashed;color:var(--accent,#00e5ff);}
+.scrcount{display:flex;align-items:center;gap:8px;margin:8px 0;}
+.scrcount .lab{flex:1;}
+.scrcount strong{min-width:2ch;text-align:center;font-size:16px;}
 #scrbar span{color:var(--muted,#9aa);padding:0 4px;}
 #scrbar button{min-width:38px;height:32px;border-radius:9px;border:1px solid var(--line);background:#ffffff10;color:inherit;font-weight:700;cursor:pointer;}
 #scrbar button.on{background:var(--accent,#00e5ff);color:#000;border-color:transparent;}
@@ -1225,3 +1229,44 @@ body.stuopen #notices{z-index:81;}
 #top .tb.tutbtn{color:var(--acc);}
 body > #academyCard{position:fixed;z-index:25;max-width:260px;}
 @media (max-width:760px){body > #academyCard{max-width:none;}}
+.boxguide{margin:8px 0 10px;padding-left:20px;display:grid;gap:8px;font-size:13px;line-height:1.45;color:var(--dim);}
+.boxguide b{color:var(--text,#fff);}
+.scrwins{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;}
+
+/* ---------- «Por pantalla» (como Resolume): una columna por pantalla ---------- */
+@media (min-width:820px) and (orientation:landscape), (min-width:1100px){
+  #panel.wide{width:min(820px,64vw);}
+}
+.sboard{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;padding:4px 2px 10px;align-items:start;}
+.scol{display:flex;flex-direction:column;gap:8px;background:var(--bg3);border:1px solid var(--line);border-radius:14px;padding:8px;scroll-snap-align:start;min-width:0;}
+.scol.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset;}
+.scol.off{opacity:.55;}
+.scolhead{display:flex;align-items:center;gap:6px;}
+.scolhead small{flex:1;color:var(--dim);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.scolname{font-weight:800;font-size:16px;color:var(--acc);background:none;border:0;padding:2px 4px;cursor:pointer;}
+.scolhead .btn{padding:4px 10px;min-height:28px;font-size:12px;}
+.scolscr{display:flex;flex-direction:column;gap:4px;}
+.scolscr .sel{width:100%;}
+.scolscr .sl-head{margin:0;}
+.scolscr .sl{margin:0;}
+.scard{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:6px;}
+.scard.on{border-color:var(--acc);}
+.scard.black .sthumb{filter:brightness(.25);}
+.scardhead{display:flex;align-items:center;gap:4px;}
+.scardhead strong{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sthumb{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:9px;overflow:hidden;background:#000;border:0;padding:0;cursor:pointer;}
+.sthumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.sthumb span{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:11px;background:linear-gradient(transparent,#000c);color:#fff;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sacts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;}
+.sacts button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 0;border-radius:8px;border:1px solid var(--line);background:#ffffff08;color:inherit;font-size:15px;cursor:pointer;min-width:0;overflow:hidden;}
+.sacts button span{font-size:9px;color:var(--dim);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.sacts button:hover{border-color:var(--acc);}
+.sacts button.on{border-color:var(--acc);background:#00e5ff1a;}
+.sel.mini{font-size:12px;padding:4px 6px;min-height:28px;}
+.scoladd{display:flex;gap:6px;}
+.scolnew{align-items:center;justify-content:center;min-height:140px;border-style:dashed;cursor:pointer;color:var(--acc);font:inherit;}
+.scolnew strong{font-size:28px;}
+.scolscr .slider{margin:0;padding:0;}
+.fxactive{padding:8px 0 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px;}
+.fxactive .lab{font-weight:700;font-size:13px;}
+.fxgroup{margin:14px 0 2px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);}

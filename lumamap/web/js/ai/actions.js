@@ -160,7 +160,7 @@ export const ACTIONS = {
   },
   set_output: {
     label: "Encender / apagar una pantalla", params: { screen: "1-4", on: "true|false" },
-    check: (app, p) => ({ screen: Math.round(num(p.screen, "screen", 1, 4)), on: p.on !== false && p.on !== "false" }),
+    check: (app, p) => ({ screen: Math.round(num(p.screen, "screen", 1, 16)), on: p.on !== false && p.on !== "false" }),
     text: (app, p) => `${p.on ? "Encender" : "Apagar"} la pantalla P${p.screen}`,
     run: (app, p) => { app.actions.setScreenCfg(p.screen, { on: p.on }); return `P${p.screen} ${p.on ? "encendida" : "apagada"}`; },
   },
@@ -297,7 +297,7 @@ export const ACTIONS = {
     text: (app, p) => `${TIMER_TEMPLATES.find(t => t[0] === p.template)[1]}: ${p.who === "surfaces" ? "superficies" : "pantallas"} cada ${p.every} s (se puede cambiar en En vivo → tiempos)`,
     run: (app, p) => {
       const P = app.S.project, c = P.settings.timers;
-      const used = [1, 2, 3, 4].filter(n => n === 1 || P.surfaces.some(s => (s.screen || 0) === n)).map(n => `screen:${n}`);
+      const used = M.screenNums(P).filter(n => n === 1 || P.surfaces.some(s => (s.screen || 0) === n)).map(n => `screen:${n}`);
       const targets = p.who === "surfaces" ? P.surfaces.map(s => `surface:${s.id}`) : used.length > 1 ? used : ["screen:1", "screen:2"];
       const r = templateSteps(p.template, targets, p.every);
       c.steps = r.steps; c.length = r.length;

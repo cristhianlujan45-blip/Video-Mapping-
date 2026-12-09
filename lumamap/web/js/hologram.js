@@ -78,7 +78,7 @@ export function buildHologram(app, cfgIn) {
   P.settings.hologram = cfg;
   // Lo anterior del holograma fuera (y los bordes de pantalla que puso).
   for (const s of P.surfaces.filter(x => x.holo)) M.removeSurface(P, s.id);
-  for (const n of [1, 2, 3, 4]) if (P.settings.screens[n]) delete P.settings.screens[n].edge;
+  for (const n of Object.keys(P.settings.screens)) if (P.settings.screens[n]) delete P.settings.screens[n].edge;
   const W = P.width, H = P.height, base = contentLook(P, cfg), made = [];
   const add = (name, corners, screen, mod) => {
     const s = M.createQuad({ name, corners });

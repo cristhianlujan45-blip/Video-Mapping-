@@ -4,7 +4,7 @@
 //   1 · Cámara o sensor  →  2 · Alinear con la proyección  →  3 · Efecto  →  4 · Reacciones
 import { h, section, row, btn, toggle, slider, hint, toast, draggable } from "./ui.js";
 import * as M from "./model.js";
-import { listCameras, getCamera, cameraIfReady, cameraName } from "./sources.js";
+import { listCameras, getCamera, cameraIfReady, cameraName, mainCamera } from "./sources.js";
 import { bodyTracker } from "./body.js";
 import { INTERACTIVE_FX, calibOf, autoCalibrate } from "./interactive.js";
 import { runAction } from "./rules.js";
@@ -120,7 +120,7 @@ const interactivePanel = {
 
     // ---- 1 · Cámara ----
     // Cada cámara con su tipo detectado (sensor 3D, infrarroja, escáner, capturadora…).
-    const camSel = h("select", { class: "text-in", "aria-label": "Cámara" }, h("option", { value: "" }, "Cámara por defecto"));
+    const camSel = h("select", { class: "text-in", "aria-label": "Cámara" }, h("option", { value: "" }, mainCamera() ? "⭐ Cámara principal" : "Cámara por defecto"));
     const useCam = (c) => set(() => {
       cal.camId = c?.id || "";
       // Profundidad e infrarrojos: el modo sensor se pone solo.
@@ -132,7 +132,7 @@ const interactivePanel = {
     const fill = (cs) => {
       ui.cams = cs;
       // replaceChildren() escribiría «null» por las partes que no aplican: se filtran.
-      camSel.replaceChildren(...[h("option", { value: "" }, "Cámara por defecto"), ...cs.map(c => h("option", { value: c.id, selected: c.id === cal.camId, title: c.label }, cameraName(c))),
+      camSel.replaceChildren(...[h("option", { value: "" }, mainCamera() ? "⭐ Cámara principal" : "Cámara por defecto"), ...cs.map(c => h("option", { value: c.id, selected: c.id === cal.camId, title: c.label }, cameraName(c))),
         // Un móvil elegido antes que ahora no está conectado: se sigue viendo (y vuelve solo al conectarlo).
         String(cal.camId).startsWith("phone:") && !cs.some(c => c.id === cal.camId) ? h("option", { value: cal.camId, selected: true }, "Móvil (desconectado: abre la página de cámara en el móvil)") : null].filter(Boolean));
       const cur = cs.find(c => c.id === cal.camId);
