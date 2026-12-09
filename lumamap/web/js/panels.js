@@ -20,6 +20,7 @@ import { tracksSection } from "./panels-tracks.js";
 import { visualsSection } from "./panels-visuals.js";
 import { myPanelSection } from "./panels-mypanel.js";
 import { deckSection } from "./panels-deck.js";
+import { stackSection, sourceThumb as stackThumb, sourceName, BLEND_EASY } from "./panels-stack.js";
 import { openPhoneCam } from "./panels-phonecam.js";
 import { openCameraConnect, revealCameras } from "./panels-cameras.js";
 import { canConvert } from "./convqueue.js";
@@ -58,16 +59,16 @@ export function mediaCell(m, { on = false, onClick } = {}) {
 }
 
 export const TABS = [
-  { id: "add", label: "Añadir", ic: "plus" },
+  { id: "add", label: "Crear", ic: "plus" },
   { id: "anim", label: "Animaciones", ic: "wand", dock: false },   // dentro de «Contenido»
   { id: "draw", label: "Dibujar", ic: "pen", dock: false },        // Añadir → Dibujar / Contenido → Dibujo
-  { id: "content", label: "Contenido", ic: "content" },
+  { id: "content", label: "Qué se ve", ic: "content" },
   { id: "fx", label: "Efectos", ic: "fx" },
   { id: "shape", label: "Forma", ic: "shape" },
-  { id: "layers", label: "Capas", ic: "layers" },
+  { id: "layers", label: "Orden", ic: "layers" },
   { id: "scenes", label: "Escenas", ic: "scenes" },
   { id: "live", label: "En vivo", ic: "live" },
-  { id: "audio", label: "Audio", ic: "audio" },
+  { id: "audio", label: "Música", ic: "audio" },
   ...INTERACTIVE_TABS, ...DMX_TABS,
   ...SHOW_TABS, ...TABS_3D, ...TRACKING_TABS, ...ASSISTANT_TABS, ...PRO_TABS,
 ];
@@ -82,7 +83,7 @@ function needSelection(app, text = "Toca una superficie en el escenario para edi
 
 /* ---------------------------------------------------------------- Añadir */
 const add = {
-  title: () => "Añadir",
+  title: () => "Crear",
   render(app) {
     const A = app.actions;
     const shapeTiles = [
@@ -708,6 +709,7 @@ const content = {
         A.setSource({ type: id });
       } }));
     if (!s.face3d) wrap.append(shapePicker(app, { title: "🔷 Forma (círculo, corazón, estrella…)", open: false }));
+    if (!s.face3d) wrap.append(stackSection(app));
     wrap.append(visualsSection(app));
     wrap.append(section("🎛 Estudio de shaders", hint("Visuales al ritmo de cada pista, tu propio código (o de Shadertoy), la IA que los escribe y un rack de efectos. «▶ Usar en la superficie» los pone aquí."),
       btn({ label: "Abrir el estudio", kind: "block primary", onClick: () => app.openStudio?.() })));
@@ -1090,7 +1092,7 @@ const shape = {
 
 /* ---------------------------------------------------------------- Capas */
 const layers = {
-  title: () => "Capas",
+  title: () => "Orden de las capas",
   render(app) {
     const S = app.S, A = app.actions, sc = app.scene();
     const list = h("div", { class: "list" });
@@ -1609,4 +1611,39 @@ export function showHelp(app) {
   return dialog({ title: "Ayuda", content: c, wide: true });
 }
 
-export const PANELS = { add, anim, live, draw, content, fx, shape, layers, scenes, audio, output, menu, ...PRO_PANELS, ...DMX_PANELS, ...SHOW_PANELS, ...PANELS_3D, ...TRACKING_PANELS, ...ASSISTANT_PANELS, ...INTERACTIVE_PANELS };
+/* ------------------------------------------------ Ajustes (panel fijo de la derecha, diseño grande) */
+const inspect = {
+  title: (app) => app.surf() ? `Ajustes · ${app.surf().name}` : "Ajustes",
+  render(app) {
+    const S = app.S, A = app.actions, s = app.surf();
+    if (!s) return h("div", { class: "inspect" },
+      hint("Elige una capa abajo (o toca una superficie en la vista) para ver aquí sus ajustes."),
+      h("div", { class: "inspquick" },
+        btn({ label: "＋ Pared o pantalla", ic: "plus", kind: "primary block", onClick: () => app.openTab("add") }),
+        btn({ label: "🎬 Subir video o foto", kind: "block", onClick: () => A.importMedia("new") }),
+        btn({ label: "✨ Animaciones", kind: "block", onClick: () => app.openTab("anim") }),
+        btn({ label: "📽 Proyectar", kind: "block", onClick: () => app.openTab("output") })));
+    const look = app.lookSel(), n = app.selIds?.().length || 1;
+    const g = s.group && (S.project.groups || []).find(x => x.id === s.group);
+    return h("div", { class: "inspect" },
+      n > 1 ? h("div", { class: "groupnote" }, `✨ ${n} seleccionadas: lo que elijas en Animaciones o Efectos va a todas`,
+        btn({ label: "🔗 Agruparlas", kind: "small", onClick: () => { A.groupSelected(); app.renderPanel(); } })) : null,
+      h("div", { class: "insphead" }, stackThumb(app, look.source), h("div", {}, h("b", {}, s.name), h("small", {}, "Se ve: " + sourceName(app, look.source)))),
+      h("div", { class: "inspbtns" },
+        btn({ label: "Qué se ve", title: "Cambiar el video, la foto o la animación", ic: "content", kind: "primary", onClick: () => app.openTab("content") }),
+        btn({ label: "Efectos", ic: "fx", onClick: () => app.openTab("fx") }),
+        btn({ label: "Forma", ic: "shape", onClick: () => app.openTab("shape") })),
+      section("Cómo se ve",
+        slider({ label: "Se ve (transparencia)", min: 0, max: 1, value: look.opacity, def: 1, fmt: pct, onInput: (v) => app.edit(() => { look.opacity = v; }), param: `surf/${s.id}/opacity` }),
+        h("div", { class: "lbl" }, "Mezcla con lo de abajo"),
+        segmented({ options: BLEND_MODES.map(([v]) => [v, BLEND_EASY[v] || v]), value: look.blend, small: true, onChange: (v) => app.edit(() => { look.blend = v; }) }),
+        h("div", { class: "lbl" }, "Encaje de la imagen"),
+        segmented({ options: [["stretch", "Estirar"], ["cover", "Llenar"], ["contain", "Entera"]], value: look.fit, small: true, onChange: (v) => app.edit(() => { look.fit = v; }) })),
+      stackSection(app),
+      g ? section(`🔗 Grupo «${g.name}»`, hint("Un fader para todas las superficies del grupo."),
+        slider({ label: "Fader del grupo", min: 0, max: 1, value: g.opacity, def: 1, fmt: pct, onInput: (v) => A.setGroup(g.id, { opacity: v }) }),
+        btn({ label: "Desagrupar", kind: "small", onClick: () => A.ungroup(g.id) })) : null);
+  },
+};
+
+export const PANELS = { inspect, add, anim, live, draw, content, fx, shape, layers, scenes, audio, output, menu, ...PRO_PANELS, ...DMX_PANELS, ...SHOW_PANELS, ...PANELS_3D, ...TRACKING_PANELS, ...ASSISTANT_PANELS, ...INTERACTIVE_PANELS };

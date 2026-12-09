@@ -9,7 +9,9 @@ export const DECK_COLS = 8, DECK_MAX_COLS = 32;
 export const QUANTIZE = [["off", "Al instante"], ["beat", "Al golpe"], ["bar", "Al compás (4)"]];
 export const AUTOPILOT = [[0, "Apagado"], [4, "4 golpes"], [8, "8"], [16, "16"], [32, "32"], [64, "64"]];
 
-export const defaultDeck = () => ({ cols: DECK_COLS, quantize: "off", autopilot: 0, random: false, cells: {}, colNames: [] });
+export const defaultDeck = () => ({ cols: DECK_COLS, quantize: "off", autopilot: 0, random: false, cells: {}, colNames: [], fade: 0.5 });
+/** Cómo entra un clip nuevo en su capa (como la transición de capa de Resolume). */
+export const CLIP_FADES = [[0, "Corte"], [0.25, "Rápido"], [0.5, "Suave ½ s"], [1, "1 s"], [2, "2 s"], [4, "Lento 4 s"]];
 
 const KINDS = new Set(["anim", "shader", "media", "color"]);
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -40,6 +42,7 @@ export function normalizeDeck(d) {
     quantize: QUANTIZE.some(q => q[0] === d.quantize) ? d.quantize : "off",
     autopilot: AUTOPILOT.some(a => a[0] === +d.autopilot) ? +d.autopilot : 0,
     random: !!d.random,
+    fade: Number.isFinite(+d.fade) && d.fade !== null && d.fade !== "" ? Math.max(0, Math.min(8, +d.fade)) : 0.5,
     colNames: Array.isArray(d.colNames) ? d.colNames.slice(0, cols).map(n => String(n ?? "").slice(0, 30)) : [],
   };
 }

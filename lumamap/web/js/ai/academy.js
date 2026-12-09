@@ -41,7 +41,7 @@ export const LEVELS = [
   { level: 4, title: "Varias superficies", steps: [
     { text: "Crea una segunda superficie (Añadir → una forma).", check: (app) => app.S.project.surfaces.length >= 2 },
     { text: "Pon un contenido distinto en cada una (Animaciones o Contenido).", check: (app) => { const sc = currentScene(app.S.project); const k = new Set(app.S.project.surfaces.map(s => JSON.stringify([sc.looks[s.id]?.source.type, sc.looks[s.id]?.source.gen, sc.looks[s.id]?.source.mediaId]))); return k.size >= 2; } },
-    { text: "Abre «Capas» y cambia el orden (la de arriba tapa a la de abajo).", tab: "layers", start: (app) => ({ o: app.S.project.surfaces.map(s => s.id).join() }), check: (app, b) => app.S.project.surfaces.map(s => s.id).join() !== b.o },
+    { text: "Abre «Orden» y cambia el orden (la de arriba tapa a la de abajo).", tab: "layers", start: (app) => ({ o: app.S.project.surfaces.map(s => s.id).join() }), check: (app, b) => app.S.project.surfaces.map(s => s.id).join() !== b.o },
   ] },
   { level: 5, title: "Varios proyectores", steps: [
     { text: "Abre «En vivo»: cada superficie elige por qué pantalla sale (P1, P2… hasta 16).", check: (app) => app.S.tab === "live" },
@@ -55,7 +55,7 @@ export const LEVELS = [
     { text: "Pulsa GO (o mueve el fader A⟷B) para mezclarlo.", start: (app) => ({ k: JSON.stringify(app.S.project.surfaces.map(s => currentScene(app.S.project).looks[s.id]?.source)) }), check: (app, b) => JSON.stringify(app.S.project.surfaces.map(s => currentScene(app.S.project).looks[s.id]?.source)) !== b.k },
   ] },
   { level: 7, title: "Audio reactivo", steps: [
-    { text: "Abre la pestaña «Audio».", check: (app) => app.S.tab === "audio" },
+    { text: "Abre la pestaña «Música».", check: (app) => app.S.tab === "audio" },
     { text: "Activa el micrófono (o la entrada de audio).", check: (app) => !!app.audio?.()?.active },
     { text: "Selecciona una superficie y activa «Reaccionar al audio» en su contenido.", check: (app) => !!look(app)?.audio?.enabled },
   ] },
@@ -79,12 +79,12 @@ export const LEVELS = [
   ] },
   { level: 11, title: "Nodos y señales (como TouchDesigner)", steps: [
     { text: "Crea o selecciona una superficie (Añadir → Rectángulo).", check: (app) => !!sel(app) },
-    { text: "Abre la red de nodos: en «Capas» toca «🔗 Ver como red de nodos» (o Ctrl+K y escribe «nodos»).", tab: "layers", check: nodesOpen },
+    { text: "Abre la red de nodos: en «Orden» toca «🔗 Ver como red de nodos» (o Ctrl+K y escribe «nodos»).", tab: "layers", check: nodesOpen },
     { text: "La imagen viaja de izquierda a derecha: Fuente → Señales → Efectos → Forma → Mezcla → Salida. Toca el nodo morado «＋» y elige un efecto (por ejemplo «Caleidoscopio 6»).", start: (app) => ({ f: JSON.stringify(look(app)?.fx || {}) }), check: (app, b) => !!look(app) && JSON.stringify(look(app).fx) !== b.f },
     { text: "Toca ⏻ en el nodo de ese efecto: se apaga sin perderse. Tócalo otra vez y vuelve igual.", check: (app, b) => { if (look(app)?.bypass) b.off = true; return !!b.off && !look(app)?.bypass; }, start: () => ({ off: false }) },
     { text: "Toca el nodo del efecto: te lleva a «Efectos» para ajustarlo.", check: (app) => app.S.tab === "fx" && !nodesOpen() },
     { text: "Crea una señal: mantén pulsado (o clic derecho) un deslizador → «〰 Animar al ritmo» → elige una onda o «Seguir los graves».", start: (app) => ({ n: app.S.project.settings.lfos.length }), check: (app, b) => app.S.project.settings.lfos.length > b.n },
-    { text: "Mírala moverse: abre «Audio» → «📈 Señales en vivo».", check: (app) => app.S.tab === "audio" },
+    { text: "Mírala moverse: abre «Música» → «📈 Señales en vivo».", check: (app) => app.S.tab === "audio" },
     { text: "Añade ese control a tu mesa: «En vivo» → «🎚 Mi panel» → «＋ Añadir control».", start: (app) => ({ n: app.S.project.settings.panel.length }), check: (app, b) => app.S.project.settings.panel.length > b.n },
     { text: "Vuelve a la red de nodos: el nodo verde ya dice que se mueve solo. En un nodo de efecto, ⏻ lo apaga sin perderlo y ＋ añade otro.", tab: "layers", check: nodesOpen },
   ] },

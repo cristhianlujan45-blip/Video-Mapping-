@@ -10,7 +10,7 @@ import { surfaceAspect } from "./math.js";
 import { ShaderCache, spectrumFromLevels, liveFrom } from "./isf.js";
 import { getShader, onPluginsChange } from "./plugins.js";
 import { FFGLCache } from "./ffgl.js";
-import { DEFAULT_FX } from "./model.js";
+import { DEFAULT_FX, groupAlpha } from "./model.js";
 import { guardCap } from "./gpuguard.js";
 /** La cámara de una superficie no se pudo abrir (permiso denegado, no está, ocupada): se dice una vez por cámara
  *  (solo en el editor, que tiene dónde avisar; la ventana de salida no muestra avisos). */
@@ -41,6 +41,7 @@ export function shaderCap(project) {
   return g ? Math.min(cap, g) : cap;
 }
 const NEUTRAL_FX = DEFAULT_FX();
+const STACK_FX = DEFAULT_FX();   // las capas de dentro van sin efectos salvo que se les pongan
 
 export class Compositor {
   /** shared: Compositor de otra ventana (el editor) del que tomar las fuentes. */
@@ -223,8 +224,10 @@ export class Compositor {
       const ch = this.r.canvas?.height || 0, v = o.view || { sx: 1, sy: 1, tx: 0, ty: 0 };
       const fw = project.width * v.sx, fh = project.height * v.sy;
       const frameRect = [v.tx, ch - v.ty - fh, fw, fh];
-      for (const { scene, alpha, tr } of o.layers) {
-        const look = scene.looks[s.id];
+      const ga = groupAlpha(project, s);   // fader del grupo (como en Resolume)
+      if (ga <= 0) continue;
+      for (const { scene, alpha: a0, tr } of o.layers) {
+        const look = scene.looks[s.id], alpha = a0 * ga;
         if (!look || look.hidden || alpha <= 0) continue;
         // Mezcla en vivo: «siguiente» (B) se funde encima de lo actual (A).
         const m = look.next ? mixOf(look, o.time) : 0;
@@ -241,9 +244,21 @@ export class Compositor {
           const b = deckB(look);
           this.r.drawSurface(s, b, { ...opts, alpha: alpha * m, tex: this.textureFor(scene, s, b, o, ":B") });
         }
+        // Capas encima, dentro de la misma superficie (varias imágenes en una), de abajo arriba.
+        if (look.stack?.length) for (const L of look.stack) {
+          if (L.hidden || L.opacity <= 0) continue;
+          const sl = stackLook(look, L);
+          this.r.drawSurface(s, sl, { ...opts, alpha, tex: this.textureFor(scene, s, sl, o, ":S" + L.id) });
+        }
       }
     }
   }
+}
+
+/** Una capa de dentro como «look» para dibujarla con la misma forma, máscara y deformación. */
+export function stackLook(look, L) {
+  return { ...look, source: L.source, fit: L.fit, opacity: L.opacity, blend: L.blend, fx: L.fx || STACK_FX, next: null, stack: null,
+    audio: { ...look.audio, enabled: false } };
 }
 
 /**

@@ -17,6 +17,7 @@ import { Link, nativeBridge } from "./link.js";
 import { drawGuides, drawPattern, applyOutputCSS, drawSoftEdge, ROT_OFF } from "./overlay.js";
 import { roundPt, newStrokeId, hitStroke } from "./drawing.js";
 import { icon } from "./icons.js";
+import { renderLayerbar, paint as paintLayerbar } from "./layerbar.js";
 import { h, btn, toast, notice, closeNotice, dialog, closeDialog, prompt, confirmDlg, tiles, hint, setDropTarget, slider } from "./ui.js";
 import { PANELS, TABS, showHelp } from "./panels.js";
 import { buildCommands, keymap, keyOf, openPalette, openContextMenu, closeContextMenu } from "./commands.js";
@@ -179,8 +180,10 @@ const onViewScreen = (s) => !S.viewScreen || !s.screen || s.screen === S.viewScr
 app.onViewScreen = onViewScreen;
 
 function select(id, { point = -1, keepGroup = false } = {}) {
+  const was = S.group.length;
   if (!keepGroup) S.group = [];
   if (S.sel !== id) { S.sel = id; S.point = point; renderPanel(); }
+  else if (was !== S.group.length) renderPanel();
   else S.point = point;
   updateChrome();
 }
@@ -791,6 +794,64 @@ A.toggleSurfaceBlack = (id) => {
   changed({ panel: true }); commit();
 };
 /* ---- Mesa de clips (deck.js): lanzar clips por superficie o por columnas, al ritmo ---- */
+/* ---------------- Capas dentro de una superficie y grupos (como Resolume) ---------------- */
+/** Añade una capa encima del contenido de la superficie elegida (varias imágenes en una). */
+A.addStackLayer = (source, name = "Capa", id = S.sel) => {
+  const l = id && lookOfId(id);
+  if (!l) return null;
+  l.stack ||= [];
+  if (l.stack.length >= M.STACK_MAX) { toast(`Como mucho ${M.STACK_MAX} capas dentro de una superficie`, "err"); return null; }
+  const L = M.createStackLayer(source, name);
+  l.stack.push(L);
+  if (source.type === "media") A.restartMedia?.(source.mediaId);
+  changed({ panel: true }); commit();
+  toast(`Capa «${name}» añadida encima · ajusta su transparencia en «Capas de dentro»`);
+  return L;
+};
+A.updateStackLayer = (lid, patch, id = S.sel) => {
+  const L = lookOfId(id)?.stack?.find(x => x.id === lid);
+  if (!L) return;
+  Object.assign(L, patch);
+  changed(); commitSoon();
+};
+A.removeStackLayer = (lid, id = S.sel) => {
+  const l = lookOfId(id);
+  if (!l?.stack) return;
+  l.stack = l.stack.filter(x => x.id !== lid);
+  renderer.forgetSurface?.(id);
+  changed({ panel: true }); commit();
+};
+A.moveStackLayer = (lid, dir, id = S.sel) => {
+  const st = lookOfId(id)?.stack, i = st ? st.findIndex(x => x.id === lid) : -1;
+  if (i < 0) return;
+  if (M.moveItem(st, i, i + dir)) { changed({ panel: true }); commit(); }
+};
+/** Agrupa las superficies seleccionadas: un fader para todas (y apagarlas juntas). */
+A.groupSelected = (name) => {
+  const ids = selIds();
+  if (ids.length < 2) { toast("Selecciona 2 o más (Ctrl+clic o recuadro) para agruparlas"); return null; }
+  S.project.groups ||= [];
+  const g = { id: "G" + Math.random().toString(36).slice(2, 8), name: name || `Grupo ${S.project.groups.length + 1}`, opacity: 1, hidden: false };
+  S.project.groups.push(g);
+  for (const id of ids) surf(id).group = g.id;
+  changed({ panel: true }); commit();
+  toast(`«${g.name}»: ${ids.length} superficies con un solo fader`);
+  return g;
+};
+A.ungroup = (gid) => {
+  for (const s of S.project.surfaces) if (s.group === gid) delete s.group;
+  S.project.groups = (S.project.groups || []).filter(g => g.id !== gid);
+  changed({ panel: true }); commit();
+};
+A.setGroup = (gid, patch) => {
+  const g = S.project.groups?.find(x => x.id === gid);
+  if (!g) return;
+  Object.assign(g, patch);
+  changed(); commitSoon();
+};
+/** Opacidad de la superficie (el fader de su capa). */
+A.setLayerOpacity = (id, v) => { const l = lookOfId(id); if (l) { l.opacity = Math.max(0, Math.min(1, v)); changed(); commitSoon(); } };
+
 const deckState = { playing: {}, pending: [], autoAt: null, col: -1 };   // superficie → columna sonando; lanzamientos en espera
 app.deckState = deckState;
 function deckSource(c) {
@@ -810,7 +871,8 @@ function deckFire(sid, col) {
   l.mix = 0; l.fade = null;
   if (clip.kind === "media") A.restartMedia(clip.mediaId);   // como en Resolume: el clip empieza desde su entrada
   clearTimeout(takeTimers.get(sid));
-  const dur = S.playing ? S.liveFade : 0;
+  // Transición del clip (Mesa → «Cómo entra»): corte o fundido; con el show parado entra al instante.
+  const dur = S.playing ? (S.project.settings.deck.fade ?? S.liveFade) : 0;
   if (!dur) vjTake(sid);
   else { l.fade = { t0: S.clock, dur }; takeTimers.set(sid, setTimeout(() => vjTake(sid, l), dur * 1000 + 30)); }
   deckState.playing[sid] = col;
@@ -2648,6 +2710,7 @@ const hitRadius = (css = 26) => (css * DPR()) / currentView().sx;
 
 /** Asa de giro: por fuera del lado superior; si ahí no se ve (pantalla completa,
  *  barra de botones), por dentro. */
+app.rotHandle = (s) => rotHandle(s);   // pruebas: dónde está de verdad el asa
 function rotHandle(s) {
   const v = currentView(), d = DPR(), off = ROT_OFF * d / v.sx;
   const out = rotateHandle(s, off);
@@ -3244,6 +3307,10 @@ function buildChrome() {
     else if (a === "record") A.record();
   }));
   buildDock();
+  applyLayout();
+  addEventListener("resize", () => applyLayout());
+  // Qué clip suena en la franja de capas (sin redibujarla entera).
+  setInterval(() => { if (bigLayout()) paintLayerbar(document.getElementById("layerbar"), app); }, 200);
   const vb = $("#viewbar");
   vb.append(
     Object.assign(btn({ ic: "fit", title: "Ajustar vista", onClick: () => fitView() }), { id: "vbFit" }),
@@ -3422,6 +3489,19 @@ function updateModebar() {
 }
 app.updateModebar = updateModebar;
 
+/** Diseño grande (tipo Resolume): pantallas de ordenador a partir de 1100 × 640. */
+const bigLayout = () => document.body.classList.contains("rlayout");
+function applyLayout() {
+  const big = matchMedia("(min-width:1100px) and (min-height:640px)").matches;
+  if (big === bigLayout() && applyLayout.done) return;
+  applyLayout.done = true;
+  document.body.classList.toggle("rlayout", big);
+  $("#panel").classList.toggle("open", !!S.tab || big);
+  renderPanel(); renderBar();
+}
+app.bigLayout = bigLayout;
+function renderBar() { if (bigLayout()) renderLayerbar(app); }
+app.renderLayerbar = renderBar;
 function openTab(id) {
   if (id === "show") id = "scenes";   // Show y Escenas son una sola pestaña (las escenas son las cues)
   if (id && S.tab === id) id = null; // tocar la pestaña activa la cierra
@@ -3431,7 +3511,7 @@ function openTab(id) {
   if (prev === "lights" && id !== "lights") dmx.monitoring = false;
   if (prev === "shape" && id !== "shape" && S.mode === "mask") setMode("edit");
   if (id === "draw") { ensureDrawingSurface(); setMode("draw"); }
-  $("#panel").classList.toggle("open", !!id);
+  $("#panel").classList.toggle("open", !!id || bigLayout());
   renderPanel();
   updateChrome();
   requestAnimationFrame(() => {}); // el escenario se reajusta en el siguiente fotograma
@@ -3441,14 +3521,17 @@ app.openTab = openTab;
 app.openBoard = () => { S.liveSub = "screens"; if (S.tab === "live") renderPanel(); else openTab("live"); };
 
 function renderPanel() {
-  if (!S.tab) return;
-  const def = PANELS[S.tab];
+  // En el diseño grande, sin pestaña abierta, el panel de la derecha muestra los ajustes de lo elegido.
+  const tab = S.tab || (bigLayout() ? "inspect" : null);
+  renderBar();
+  if (!tab) return;
+  const def = PANELS[tab];
   if (!def) return;
   const head = $("#panelHead"), body = $("#panelBody");
-  const scroll = body.dataset.tab === S.tab ? body.scrollTop : 0;   // otra pestaña: empieza arriba
-  body.dataset.tab = S.tab;
+  const scroll = body.dataset.tab === tab ? body.scrollTop : 0;   // otra pestaña: empieza arriba
+  body.dataset.tab = tab;
   head.innerHTML = "";
-  head.append(h("h2", {}, def.title(app)), btn({ ic: "close", kind: "icon", title: "Cerrar", onClick: () => openTab(null) }));
+  head.append(h("h2", {}, def.title(app)), ...(S.tab ? [btn({ ic: "close", kind: "icon", title: bigLayout() ? "Volver a los ajustes" : "Cerrar", onClick: () => openTab(null) })] : []));
   body.innerHTML = "";
   body.append(def.render(app));
   // El tablero «Por pantalla» necesita sitio: el panel se ensancha mientras se ve.

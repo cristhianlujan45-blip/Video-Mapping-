@@ -1,0 +1,114 @@
+// web/js/layerbar.js
+// Franja de «Capas» bajo la vista (diseño tipo Resolume, solo en pantallas grandes):
+// una fila por superficie (arriba = se dibuja encima) con su fader, ojo y casillas de clips
+// por columnas; «▶ 2» lanza la columna 2 en todas a la vez. Los grupos llevan su propio fader.
+// Tocar una casilla llena la lanza (con la transición elegida); una vacía, elige qué va ahí.
+import { h, btn, segmented, toast } from "./ui.js";
+import { CLIP_FADES } from "./deck.js";
+import { openDeck, clipThumb } from "./panels-deck.js";
+import { lazyThumb } from "./ui.js";
+import { sourceThumb, sourceName } from "./panels-stack.js";
+
+const MAX_SHOWN_COLS = 8;
+let hidden = false;
+try { hidden = localStorage.getItem("lumamap:layerbarHidden") === "1"; } catch {}
+
+export function layerbarHidden() { return hidden; }
+
+export function renderLayerbar(app) {
+  const bar = document.getElementById("layerbar");
+  if (!bar) return;
+  const S = app.S, A = app.actions, P = S.project, D = P.settings.deck;
+  bar.classList.toggle("collapsed", hidden);
+  bar.innerHTML = "";
+  const cols = Math.min(D.cols, MAX_SHOWN_COLS);
+  const toggleBtn = btn({ label: hidden ? "▴ Capas" : "▾", kind: "small", title: hidden ? "Mostrar las capas" : "Ocultar las capas (más sitio para la vista)", onClick: () => {
+    hidden = !hidden; try { localStorage.setItem("lumamap:layerbarHidden", hidden ? "1" : "0"); } catch {} renderLayerbar(app);
+  } });
+  if (hidden) { bar.append(h("div", { class: "lbhead" }, toggleBtn, h("span", { class: "lbtitle" }, `Capas (${P.surfaces.length})`))); return; }
+
+  // Cabecera: columnas (lanzar una columna entera) y cómo entra cada clip.
+  const head = h("div", { class: "lbhead" }, toggleBtn,
+    h("span", { class: "lbtitle", title: "Cada fila es una superficie (pared, pantalla o forma). La de arriba se ve encima." }, "Capas"),
+    h("div", { class: "lbfade", title: "Cómo entra un clip nuevo en su capa (con el show en marcha)" }, h("span", {}, "Cómo entra el clip:"),
+      segmented({ options: CLIP_FADES.map(([v, l]) => [v, l]), value: D.fade, small: true, onChange: (v) => { D.fade = v; app.changed(); app.commitSoon(); } })),
+    h("span", { class: "grow" }),
+    app.selIds?.().length > 1 ? btn({ label: "🔗 Agrupar seleccionadas", kind: "small primary", title: "Un solo fader para todas las seleccionadas", onClick: () => { A.groupSelected(); renderLayerbar(app); } }) : null,
+    btn({ label: "⊞ Mesa completa", kind: "small", title: "Todas las columnas, autopiloto y al golpe", onClick: () => openDeck(app).then(() => renderLayerbar(app)) }));
+  const colHead = h("div", { class: "lbrow lbcols" }, h("div", { class: "lbname" }, h("small", {}, "Lanzar columna →")),
+    ...Array.from({ length: cols }, (_, c) => h("button", { class: `lbcolbtn ${app.deckState?.col === c ? "live" : ""}`, title: `Lanzar la columna ${c + 1} en todas las capas a la vez`, onclick: () => {
+      const n = A.deckLaunchCol(c); if (!n) toast(`La columna ${c + 1} está vacía: toca una casilla vacía para poner algo`); paint(bar, app);
+    } }, `▶ ${D.colNames?.[c] || c + 1}`)));
+  const list = h("div", { class: "lblist" }, colHead);
+
+  const groups = P.groups || [];
+  const vis = (s) => !app.onViewScreen || app.onViewScreen(s);
+  const rows = [...P.surfaces].reverse().filter(s => !s.face3d && vis(s));
+  const done = new Set();
+  for (const s of rows) {
+    if (done.has(s.id)) continue;
+    const g = s.group && groups.find(x => x.id === s.group);
+    if (g) {
+      list.append(groupRow(app, g));
+      for (const m of rows.filter(x => x.group === g.id)) { done.add(m.id); list.append(surfRow(app, m, cols, true)); }
+    } else { done.add(s.id); list.append(surfRow(app, s, cols, false)); }
+  }
+  if (!rows.length) list.append(h("div", { class: "lbempty" }, "Aún no hay capas: ", btn({ label: "＋ Añadir una superficie", kind: "small primary", onClick: () => app.openTab("add") })));
+  bar.append(head, list);
+  paint(bar, app);
+}
+
+function groupRow(app, g) {
+  const A = app.actions;
+  return h("div", { class: `lbrow lbgroup ${g.hidden ? "dim" : ""}`, "data-group": g.id },
+    h("div", { class: "lbname" },
+      btn({ ic: g.hidden ? "eyeoff" : "eye", kind: "icon", title: g.hidden ? "Encender el grupo" : "Apagar el grupo", onClick: () => { A.setGroup(g.id, { hidden: !g.hidden }); renderLayerbar(app); } }),
+      h("b", { title: "Grupo: un fader para todas sus capas" }, "🔗 " + g.name),
+      h("input", { type: "range", class: "lbfader", min: 0, max: 1, step: 0.01, value: g.opacity, title: "Fader del grupo", oninput: (e) => A.setGroup(g.id, { opacity: +e.target.value }) }),
+      btn({ label: "Desagrupar", kind: "small", onClick: () => { A.ungroup(g.id); renderLayerbar(app); } })));
+}
+
+function surfRow(app, s, cols, inGroup) {
+  const S = app.S, A = app.actions, D = S.project.settings.deck;
+  const look = app.scene().looks[s.id];
+  const sel = (app.selIds?.() || [S.sel]).includes(s.id);
+  const nStack = look?.stack?.length || 0;
+  const row = h("div", { class: `lbrow ${sel ? "on" : ""} ${s.hidden ? "dim" : ""} ${inGroup ? "ingroup" : ""}`, "data-surface": s.id });
+  const name = h("div", { class: "lbname", onclick: (e) => { if (e.target.closest("button,input")) return; app.select(s.id); app.renderPanel(); } },
+    btn({ ic: s.hidden ? "eyeoff" : "eye", kind: "icon", title: s.hidden ? "Mostrar" : "Ocultar", onClick: () => A.toggleHide(s.id) }),
+    sourceThumb(app, look?.source),
+    h("span", { class: "lbtxt" }, h("b", {}, s.name), h("small", {}, sourceName(app, look?.source) + (nStack ? ` · +${nStack} capa${nStack > 1 ? "s" : ""} dentro` : ""))),
+    h("input", { type: "range", class: "lbfader", min: 0, max: 1, step: 0.01, value: look?.opacity ?? 1, title: "Cuánto se ve esta capa (fader)", oninput: (e) => A.setLayerOpacity(s.id, +e.target.value) }));
+  row.append(name);
+  for (let c = 0; c < cols; c++) {
+    const clip = D.cells[s.id]?.[c];
+    const cell = h("button", { class: `lbcell ${clip ? "full" : "empty"}`, "data-sid": s.id, "data-col": c, title: clip ? `${clip.name}: tocar para lanzarlo · clic derecho para cambiarlo` : "Vacía: toca para elegir qué va aquí" });
+    if (clip) {
+      const th = clipThumb(app, clip);
+      if (th === null) cell.style.background = clip.color;
+      else { const img = h("img", { alt: "" }); if (typeof th === "function") lazyThumb(img, th); else if (th) img.src = th; cell.append(img); }
+      cell.append(h("span", { class: "nm" }, clip.name));
+    } else cell.append(h("span", { class: "plus" }, "+"));
+    cell.addEventListener("click", () => {
+      if (!clip) return openDeck(app, { sid: s.id, col: c }).then(() => renderLayerbar(app));
+      if (!A.deckLaunch(s.id, c)) toast("Ese video ya no está en la biblioteca");
+      paint(document.getElementById("layerbar"), app);
+    });
+    cell.addEventListener("contextmenu", (e) => { e.preventDefault(); openDeck(app, { sid: s.id, col: c }).then(() => renderLayerbar(app)); });
+    row.append(cell);
+  }
+  return row;
+}
+
+/** Qué casilla suena y cuál espera (sin redibujar la franja). */
+export function paint(bar, app) {
+  if (!bar?.isConnected) return;
+  const st = app.deckState;
+  if (!st) return;
+  bar.querySelectorAll(".lbcell").forEach(el => {
+    const sid = el.dataset.sid, col = +el.dataset.col;
+    el.classList.toggle("live", st.playing[sid] === col);
+    el.classList.toggle("wait", st.pending.some(p => p.sid === sid && p.col === col));
+  });
+  bar.querySelectorAll(".lbcolbtn").forEach((el, i) => el.classList.toggle("live", st.col === i));
+}

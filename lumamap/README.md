@@ -272,6 +272,13 @@ GPU muestra «no disponible» si Windows no lo expone.
   y a la salida solo van los puntos que cambian (antes se rehacía la barra de botones y se reenviaba
   el proyecto entero en cada movimiento: ~42 veces más trabajo en la página, medido en las pruebas).
   **⊡ Cuadrar** (Mayús+Q) deja una superficie torcida recta, en el mismo sitio.
+- **Diseño tipo Resolume (en el ordenador)**: menús a la izquierda con nombres claros (Crear, Qué se
+  ve, Efectos, Forma, Orden, Escenas, En vivo, Música…), vista grande arriba, franja de **Capas** abajo
+  (una fila por superficie con fader, ojo y casillas de clips; «▶ n» lanza una columna entera; «Cómo
+  entra el clip»: corte o fundido de ¼ a 4 s) y a la derecha siempre los **Ajustes** de lo elegido.
+  **Capas de dentro**: hasta 8 imágenes encima del contenido de una superficie, cada una con su
+  transparencia y mezcla (Normal, Sumar luz, Aclarar, Oscurecer). **Grupos**: un fader para varias.
+  En el móvil el diseño no cambia.
 - **Varias formas a la vez**: arrastra un recuadro en el vacío, Ctrl+clic en cada una o
   Ctrl+A. Arrastra una y se mueven todas (también flechas, Duplicar y Suprimir); la animación
   o el efecto que elijas va a todas. El asa **✥** del centro coge una forma entera de un clic.

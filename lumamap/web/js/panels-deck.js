@@ -11,17 +11,17 @@ import { clipOfAnim, clipOfMedia } from "./panels-vj.js";
 const COLORS = ["#ffffff", "#ff0040", "#ff8a00", "#ffe600", "#39ff6a", "#00e5ff", "#2d6bff", "#b44dff", "#ff2d95", "#000000"];
 
 /** Miniatura de un clip: imagen (o función perezosa) o color. */
-function clipThumb(app, c) {
+export function clipThumb(app, c) {
   if (c.kind === "media") return app.S.project.media.find(m => m.id === c.mediaId)?.thumb || "";
   if (c.kind === "color") return null;
   const lib = ANIM_LIBRARY.find(a => a.id === c.id);
   return () => animThumb(lib || { id: c.id || c.shaderId || c.gen, gen: c.gen, color: c.color, color2: c.color2, speed: c.speed, scale: c.scale, fx: c.fx, shader: c.shaderId });
 }
 
-export async function openDeck(app) {
+export async function openDeck(app, pick = null) {
   const S = app.S, A = app.actions;
   const D = () => S.project.settings.deck;
-  const ui = { pick: null, cat: "Todas", src: "anim" };
+  const ui = { pick, cat: "Todas", src: "anim" };
   const body = h("div", { class: "deck" });
   const save = () => { app.changed(); app.commitSoon(); };
   const setCell = (sid, col, clip) => {

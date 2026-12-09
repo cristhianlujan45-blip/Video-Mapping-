@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Diseño tipo Resolume|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -171,7 +171,7 @@ await test("asa de giro: arrastrar el círculo gira la superficie a cualquier á
     const app = window.__lumamap, P = app.S.project, st = document.querySelector("#stage"), d = Math.min(devicePixelRatio, 2);
     const s = Math.min(st.clientWidth * d / P.width, st.clientHeight * d / P.height) * 0.92 * app.S.view.zoom;
     const sf = app.surf();
-    return { h: rotateHandle(sf, ROT_OFF * d / s), c: centroid(sf.points), p: sf.points.map(q => ({ ...q })) };
+    return { h: app.rotHandle?.(sf) || rotateHandle(sf, ROT_OFF * d / s), c: centroid(sf.points), p: sf.points.map(q => ({ ...q })) };
   });
   const [hx, hy] = await toScreen([info.h.x, info.h.y]);
   const [cx, cy] = await toScreen([info.c.x, info.c.y]);
@@ -3225,6 +3225,61 @@ await test("Efectos ordenados: «Puesto ahora» arriba con ✕ para quitar cada 
   await body.locator(".fxactive .chip").first().click();
   assert.ok(await body.locator(".fxactive .chip").count() < n || await body.locator(".fxactive", { hasText: "Sin efectos" }).count(), "✕ quita ese efecto");
   await page.evaluate(() => window.__lumamap.openTab(null));
+});
+
+await test("Diseño tipo Resolume: ajustes fijos a la derecha, franja de capas con casillas y columnas, capas dentro de una forma y grupos con fader", async () => {
+  await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.setProject(JSON.parse(JSON.stringify(a.templates.blank.build())));
+    a.actions.addShape("rect"); a.actions.addShape("circle"); a.select(null); a.openTab(null); });
+  assert.ok(await page.evaluate(() => document.body.classList.contains("rlayout")), "pantalla de PC: diseño grande");
+  // Sin pestaña abierta, el panel derecho sigue ahí con «Ajustes»
+  await page.locator("#panel").waitFor({ state: "visible" });
+  assert.match(await page.locator("#panelHead h2").textContent(), /^Ajustes/);
+  const ids = await page.evaluate(() => window.__lumamap.S.project.surfaces.map(s => s.id));
+  await page.waitForFunction((n) => document.querySelectorAll("#layerbar .lbrow[data-surface]").length === n, ids.length);
+  // Tocar una capa la elige y los ajustes son los suyos
+  await page.locator(`#layerbar .lbrow[data-surface="${ids[0]}"] .lbtxt`).click();
+  assert.equal(await page.evaluate(() => window.__lumamap.S.sel), ids[0]);
+  await page.waitForFunction(() => /Ajustes · /.test(document.querySelector("#panelHead h2")?.textContent || ""));
+  // Varias imágenes dentro de una: una capa encima, con transparencia y «Sumar luz»
+  const lid = await page.evaluate((sid) => { const a = window.__lumamap; a.actions.addStackLayer({ type: "color", color: "#ff0044" }, "Rojo", sid);
+    return a.scene().looks[sid].stack[0].id; }, ids[0]);
+  const row = page.locator(`#panelBody .stackrow[data-layer="${lid}"]`);
+  await row.waitFor({ state: "visible" });
+  await row.locator("select.sblend").selectOption("add");
+  await row.locator(".sop input").fill("0.4");
+  const L = await page.evaluate((sid) => { const a = window.__lumamap; return a.scene().looks[sid].stack[0]; }, ids[0]);
+  assert.equal(L.blend, "add"); assert.ok(Math.abs(L.opacity - 0.4) < 0.01);
+  assert.match(await page.locator(`#layerbar .lbrow[data-surface="${ids[0]}"] small`).textContent(), /\+1 capa dentro/);
+  // Se guarda y vuelve igual
+  const back = await page.evaluate(async (sid) => { const M = await import("./js/model.js"); const a = window.__lumamap;
+    return M.normalizeProject(JSON.parse(JSON.stringify(a.S.project))).scenes.find(x => x.id === a.scene().id).looks[sid].stack; }, ids[0]);
+  assert.equal(back.length, 1); assert.equal(back[0].blend, "add");
+  // Casillas: una vacía abre la mesa; llenas se lanzan con un toque; «▶ 2» lanza la columna entera
+  await page.evaluate((ids) => { const a = window.__lumamap, D = a.S.project.settings.deck; a.edit(() => {
+    D.cells[ids[0]] = [{ kind: "color", name: "A1", color: "#112233" }, { kind: "color", name: "A2", color: "#445566" }];
+    D.cells[ids[1]] = [null, { kind: "color", name: "B2", color: "#778899" }]; }); a.renderLayerbar(); }, ids);
+  await page.locator("#layerbar .lbfade button", { hasText: "Corte" }).click();
+  assert.equal(await page.evaluate(() => window.__lumamap.S.project.settings.deck.fade), 0);
+  await page.locator(`#layerbar .lbcell[data-sid="${ids[0]}"][data-col="0"]`).click();
+  await page.waitForFunction((sid) => window.__lumamap.scene().looks[sid].source.color === "#112233", ids[0]);
+  await page.waitForFunction((sid) => document.querySelector(`#layerbar .lbcell[data-sid="${sid}"][data-col="0"]`)?.classList.contains("live"), ids[0]);
+  await page.locator("#layerbar .lbcolbtn").nth(1).click();
+  await page.waitForFunction((ids) => { const L = window.__lumamap.scene().looks; return L[ids[0]].source.color === "#445566" && L[ids[1]].source.color === "#778899"; }, ids);
+  await page.locator(`#layerbar .lbcell[data-sid="${ids[1]}"][data-col="0"]`).click();
+  await page.locator("#modal").waitFor({ state: "visible" });
+  await page.evaluate(() => document.getElementById("modal")?._close?.(null));
+  // Grupos: las dos juntas con un fader
+  await page.evaluate((ids) => { const a = window.__lumamap; a.setSelection(ids); a.actions.groupSelected("Fondo"); }, ids);
+  const g = page.locator("#layerbar .lbgroup");
+  await g.waitFor({ state: "visible" });
+  assert.match(await g.textContent(), /Fondo/);
+  assert.equal(await page.locator("#layerbar .lbrow.ingroup").count(), 2);
+  await g.locator("input.lbfader").fill("0.3");
+  const ga = await page.evaluate(async (sid) => { const M = await import("./js/model.js"); const a = window.__lumamap; return M.groupAlpha(a.S.project, a.surf(sid)); }, ids[0]);
+  assert.ok(Math.abs(ga - 0.3) < 0.01);
+  await g.locator("button", { hasText: "Desagrupar" }).click();
+  assert.equal(await page.evaluate(() => window.__lumamap.S.project.groups.length), 0);
+  await page.evaluate(() => { const D = window.__lumamap.S.project.settings.deck; D.cells = {}; D.fade = 0.5; });
 });
 
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));

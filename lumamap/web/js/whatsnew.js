@@ -7,7 +7,7 @@ import { h, btn, dialog, closeDialog, hint, toast } from "./ui.js";
 import { openExport } from "./panels-export.js";
 
 /** Cambia cuando hay novedades nuevas que enseñar. */
-export const NEWS_REV = "2026-12-09-c";
+export const NEWS_REV = "2026-12-09-d";
 const SEEN_KEY = "lumamap:newsSeen";
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 // ¿Ya se había usado LumaMap en este equipo? Se mira al cargar, antes de que la app guarde nada.
@@ -33,6 +33,10 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["🎛 Nuevo diseño (como Resolume, más fácil)", "En el ordenador: los menús a la izquierda con nombres claros, la vista grande arriba, abajo la franja de «Capas» (una fila por superficie, con su fader y sus casillas de clips: un toque y se proyecta; «▶ 2» lanza la columna 2 en todas a la vez) y a la derecha siempre los ajustes de lo que elijas. En el móvil sigue igual.", null],
+      ["🧱 Varias imágenes dentro de una", "Elige una superficie → «＋ Añadir capa encima»: un logo, humo o partículas sobre tu video, cada uno con su transparencia («Se ve») y su mezcla (Normal, Sumar luz, Aclarar, Oscurecer). Hasta 8 por superficie.", null],
+      ["🎬 Cómo entra el clip", "En la franja de capas: Corte, Rápido, Suave, 1 s, 2 s o Lento 4 s. Así cambia cada clip al lanzarlo.", null],
+      ["🔗 Grupos de capas", "Selecciona varias formas → «🔗 Agrupar»: un solo fader y un ojo para todas (como los grupos de Resolume).", null],
       ["🛟 Ya no se pierde trabajo en silencio", "Si el disco o el almacenamiento está lleno, LumaMap lo avisa (con «Exportar ahora») en vez de dejar de autoguardar sin decir nada; antes de empezar otro proyecto, abrir uno o actualizar, si no pudo guardar el actual pregunta o cancela. Abrir un proyecto que no está, una cámara sin permiso o un micrófono que no aparece ahora también se dice.", null],
       ["✥ Mover varias formas a la vez", "Arrastra un recuadro con el ratón en el vacío, o Ctrl+clic en cada forma, o Ctrl+A para todas. Arrastra una y se mueven todas; las flechas, Duplicar y Suprimir también van a todas. La animación o el efecto que elijas se pone en todas. Cada forma tiene en el centro un asa «✥» para cogerla entera de un clic. Esc deja solo una.", null],
       ["🕘 Animaciones recientes", "En la biblioteca de animaciones, la pestaña «Recientes» guarda las últimas 12 que usaste.", () => app.openTab("anim")],

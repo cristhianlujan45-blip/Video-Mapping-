@@ -416,6 +416,7 @@ export function createLook(source = {}) {
     play: DEFAULT_PLAY(),   // transporte del video: bucle/una vez/reversa/ida y vuelta, entrada-salida, al tempo
     fx: DEFAULT_FX(),
     audio: { enabled: false, band: "bass", target: "brightness", amount: 1 },
+    stack: [],            // capas encima (varias imágenes dentro de la superficie)
   };
 }
 
@@ -1227,9 +1228,39 @@ export function normalizeProject(json) {
         fx: { ...base.fx, ...(l.fx || {}) }, audio: { ...base.audio, ...(l.audio || {}) }, play: normalizePlay(l.play) };
       const n = sc.looks[id].next;
       sc.looks[id].next = n && n.source ? { source: { ...base.source, ...n.source }, fx: n.fx ? { ...base.fx, ...n.fx } : null, fit: n.fit || null } : null;
+      sc.looks[id].stack = normalizeStack(l.stack, base);
     }
   }
+  // Grupos de capas (como en Resolume): un fader para varias superficies a la vez.
+  json.groups = (Array.isArray(json.groups) ? json.groups : []).filter(g => g && g.id)
+    .map(g => ({ id: String(g.id), name: String(g.name || "Grupo"), opacity: clamp01(g.opacity ?? 1), hidden: !!g.hidden }));
+  const gids = new Set(json.groups.map(g => g.id));
+  for (const s of json.surfaces) if (s.group && !gids.has(s.group)) delete s.group;
   return json;
+}
+const clamp01 = (v) => Math.max(0, Math.min(1, +v || 0));
+
+/* ---------------- Capas dentro de una superficie («varias imágenes en una») ---------------- */
+export const STACK_MAX = 8;
+/** Una capa encima del contenido de la superficie: su propio contenido, transparencia y mezcla. */
+export function createStackLayer(source = {}, name = "Capa") {
+  return { id: "L" + Math.random().toString(36).slice(2, 9), name, source: { ...DEFAULT_SOURCE(), ...source }, fit: source.type === "media" ? "cover" : "stretch",
+    opacity: 1, blend: "normal", hidden: false, fx: null };
+}
+function normalizeStack(stack, base) {
+  if (!Array.isArray(stack)) return [];
+  return stack.filter(x => x && x.source).slice(0, STACK_MAX).map(x => ({
+    id: String(x.id || ("L" + Math.random().toString(36).slice(2, 9))), name: String(x.name || "Capa"),
+    source: { ...base.source, ...x.source }, fit: ["stretch", "cover", "contain"].includes(x.fit) ? x.fit : "stretch",
+    opacity: clamp01(x.opacity ?? 1), blend: BLEND_MODES.some(b => b[0] === x.blend) ? x.blend : "normal", hidden: !!x.hidden,
+    fx: x.fx ? { ...base.fx, ...x.fx } : null,
+  }));
+}
+/** Opacidad del grupo de una superficie (1 si no tiene grupo); 0 si el grupo está apagado. */
+export function groupAlpha(project, s) {
+  if (!s.group) return 1;
+  const g = project.groups?.find(x => x.id === s.group);
+  return !g ? 1 : g.hidden ? 0 : g.opacity;
 }
 
 function migrateV1(old) {

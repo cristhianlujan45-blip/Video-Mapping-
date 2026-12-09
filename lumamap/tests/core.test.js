@@ -535,4 +535,39 @@ await test("modo sin conexión (APK y navegador): todos los módulos están en l
   assert.deepEqual(missing, []);
 });
 
+console.log("== Capas de dentro, grupos y transiciones ==");
+await test("capas de dentro: se limpian al abrir (máximo 8, mezcla válida, transparencia 0..1)", async () => {
+  const { normalizeDeck } = await import("../web/js/deck.js");
+  const p = M.createProject("t");
+  const s = M.addSurface(p, M.createQuad({ name: "A", corners: [[0, 0], [100, 0], [100, 100], [0, 100]] }));
+  const sid = s?.id || p.surfaces.at(-1).id;
+  const look = p.scenes[0].looks[sid];
+  look.stack = [
+    { source: { type: "color", color: "#f00" }, name: "R", opacity: 7, blend: "nada" },
+    { name: "sin contenido" },
+    ...Array.from({ length: 12 }, (_, i) => M.createStackLayer({ type: "color", color: "#0f0" }, "V" + i)),
+  ];
+  const n = M.normalizeProject(JSON.parse(JSON.stringify(p)));
+  const st = n.scenes[0].looks[sid].stack;
+  assert.equal(st.length, M.STACK_MAX);
+  assert.equal(st[0].opacity, 1); assert.equal(st[0].blend, "normal"); assert.ok(st[0].id);
+  assert.deepEqual(M.normalizeProject(JSON.parse(JSON.stringify(M.createProject("x")))).groups, []);
+  const L = M.createStackLayer({ type: "media", mediaId: "m1" }, "Logo");
+  assert.equal(L.fit, "cover"); assert.equal(L.opacity, 1);
+  assert.equal(normalizeDeck({ fade: 99 }).fade, 8);
+  assert.equal(normalizeDeck({}).fade, 0.5);
+});
+await test("grupos: el fader del grupo multiplica y un grupo apagado no se ve; grupo roto se quita", () => {
+  const p = M.createProject("g");
+  p.surfaces.push({ id: "s1", group: "G1" }, { id: "s2", group: "NOEXISTE" }, { id: "s3" });
+  p.groups = [{ id: "G1", name: "Fondo", opacity: 0.4 }];
+  assert.equal(M.groupAlpha(p, p.surfaces.at(-3)), 0.4);
+  assert.equal(M.groupAlpha(p, p.surfaces.at(-1)), 1);
+  p.groups[0].hidden = true;
+  assert.equal(M.groupAlpha(p, p.surfaces.at(-3)), 0);
+  const n = M.normalizeProject(JSON.parse(JSON.stringify(p)));
+  assert.equal(n.surfaces.find(x => x.id === "s2")?.group, undefined);
+  assert.equal(n.groups[0].opacity, 0.4); assert.equal(n.groups[0].hidden, true);
+});
+
 report();
