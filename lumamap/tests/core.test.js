@@ -537,7 +537,7 @@ await test("modo sin conexión (APK y navegador): todos los módulos están en l
 
 console.log("== Capas de dentro, grupos y transiciones ==");
 await test("capas de dentro: se limpian al abrir (máximo 8, mezcla válida, transparencia 0..1)", async () => {
-  const { normalizeDeck } = await import("../web/js/deck.js");
+  const { normalizeDeck, cleanClip } = await import("../web/js/deck.js");
   const p = M.createProject("t");
   const s = M.addSurface(p, M.createQuad({ name: "A", corners: [[0, 0], [100, 0], [100, 100], [0, 100]] }));
   const sid = s?.id || p.surfaces.at(-1).id;
@@ -553,7 +553,12 @@ await test("capas de dentro: se limpian al abrir (máximo 8, mezcla válida, tra
   assert.equal(st[0].opacity, 1); assert.equal(st[0].blend, "normal"); assert.ok(st[0].id);
   assert.deepEqual(M.normalizeProject(JSON.parse(JSON.stringify(M.createProject("x")))).groups, []);
   const L = M.createStackLayer({ type: "media", mediaId: "m1" }, "Logo");
-  assert.equal(L.fit, "cover"); assert.equal(L.opacity, 1);
+  assert.equal(L.fit, "cover"); assert.equal(L.opacity, 1); assert.equal(L.blend, "normal");
+  // Una animación encima entra «Aclarando» (su negro deja ver lo de abajo).
+  assert.equal(M.createStackLayer({ type: "gen", gen: "bars" }, "Barras").blend, "screen");
+  // Las casillas guardan los efectos arrastrados (también las de shader) y sus nombres.
+  const cc = cleanClip({ kind: "shader", shaderId: "x", fx: { kaleido: 6 }, fxNames: ["Caleido", 7] });
+  assert.deepEqual([cc.fx, cc.fxNames], [{ kaleido: 6 }, ["Caleido", "7"]]);
   assert.equal(normalizeDeck({ fade: 99 }).fade, 8);
   assert.equal(normalizeDeck({}).fade, 0.5);
 });

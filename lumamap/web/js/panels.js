@@ -863,7 +863,16 @@ function transportControls(app, look, mediaId) {
 }
 
 /* ---------------------------------------------------------------- Efectos */
-const fxUI = { cat: FEATURED_TAB, q: "", combine: false };
+const fxUI = { cat: FEATURED_TAB, q: "", combine: true };   // por defecto los efectos se SUMAN (varios a la vez)
+/** ¿Este efecto de la biblioteca está puesto ahora? (todos sus valores coinciden) */
+const fxIsOn = (f, e) => { const ks = Object.keys(e.fx || {}); return ks.length > 0 && ks.every(k => typeof e.fx[k] === "number" ? Math.abs((+f[k] || 0) - e.fx[k]) < 1e-6 : f[k] === e.fx[k]); };
+/** Pone un efecto (sumado o en lugar de lo que había) o, si ya estaba, lo quita. */
+export function toggleLibFx(look, e, combine = fxUI.combine) {
+  if (!Object.keys(e.fx || {}).length) { look.fx = DEFAULT_FX(); return true; }   // «Limpio»: quita todo
+  if (fxIsOn(look.fx || {}, e)) { const D = DEFAULT_FX(); look.fx = { ...look.fx }; for (const k of Object.keys(e.fx)) look.fx[k] = D[k]; return false; }
+  look.fx = combine ? { ...look.fx, ...e.fx } : { ...DEFAULT_FX(), ...e.fx };
+  return true;
+}
 const fold = (title, open, ...children) => {
   const d = h("details", { class: "fold" }, h("summary", {}, title), ...children);
   if (open) d.open = true;
@@ -893,14 +902,17 @@ const fx = {
       const list = q ? FX_LIBRARY.filter(e => (fxUI.cat === "Todas" || fxUI.cat === FEATURED_TAB || e.cat === fxUI.cat) && match(e))
         : fxUI.cat === FEATURED_TAB ? featuredFx(FX_LIBRARY) : FX_LIBRARY.filter(e => fxUI.cat === "Todas" || e.cat === fxUI.cat);
       for (const e of list) {
-        const chip = h("button", { class: "chip", title: e.cat, onclick: () => {
-          // Con varias seleccionadas, el efecto va a todas.
+        const on = fxIsOn(f, e);
+        const chip = h("button", { class: `chip ${on ? "on" : ""}`, title: on ? "Puesto · toca para quitarlo" : e.cat, "aria-pressed": on ? "true" : "false", onclick: () => {
+          // Con varias seleccionadas, el efecto va a todas (y si ya lo tenían, se quita de todas).
           const looks = (app.selIds?.() || [app.S.sel]).map(id => lookOf(app.scene(), id)).filter(Boolean);
-          app.edit(() => { for (const l of looks) l.fx = fxUI.combine ? { ...l.fx, ...e.fx } : { ...DEFAULT_FX(), ...e.fx }; });
+          let added = true;
+          app.edit(() => { added = !fxIsOn(look.fx || {}, e); for (const l of looks) { if (fxIsOn(l.fx || {}, e) !== !added) continue; toggleLibFx(l, e); } });
           app.renderPanel();
-          toast(`${e.name}${fxUI.combine ? " (combinado)" : ""}${looks.length > 1 ? ` · en ${looks.length} superficies` : ""}`);
-        } }, e.name);
-        draggable(chip, () => ({ label: e.name, apply: (app) => app.edit(() => { const l = app.lookSel(); if (l) l.fx = fxUI.combine ? { ...l.fx, ...e.fx } : { ...DEFAULT_FX(), ...e.fx }; }) }));
+          const n = activeCount(app.lookSel());
+          toast(added ? `${e.name} ✓${fxUI.combine && n > 1 ? ` · ${n} efectos a la vez` : ""}${looks.length > 1 ? ` · en ${looks.length} superficies` : ""}` : `${e.name} quitado`);
+        } }, on ? "✓ " + e.name : e.name);
+        draggable(chip, () => ({ label: e.name, fx: e.fx, apply: (app) => app.edit(() => { const l = app.lookSel(); if (l) l.fx = fxUI.combine ? { ...l.fx, ...e.fx } : { ...DEFAULT_FX(), ...e.fx }; }) }));
         grid.append(chip);
       }
       if (!list.length) grid.append(hint("Ningún efecto con ese nombre."));
@@ -927,7 +939,11 @@ const fx = {
       section(`Biblioteca de efectos (${FX_LIBRARY.length})`,
         (app.selIds?.().length || 0) > 1 ? h("div", { class: "groupnote" }, `✨ El efecto que elijas va a las ${app.selIds().length} superficies seleccionadas`) : null,
         search, cats,
-        toggle({ label: "Combinar con el efecto actual", hint: "Apagado: cada efecto sustituye al anterior", value: fxUI.combine, onChange: (v) => { fxUI.combine = v; } }),
+        h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Al tocar un efecto")),
+        segmented({ options: [["sumar", "➕ Sumar"], ["cambiar", "🔁 Cambiar"]], value: fxUI.combine ? "sumar" : "cambiar", small: true,
+          onChange: (v) => { fxUI.combine = v === "sumar"; } }),
+        hint("Arrastra un efecto a una casilla o al botón de una columna de la franja de abajo: se guarda en ese clip."),
+        hint(fxUI.combine ? "Los efectos se suman. Los que tienen ✓ están puestos: tócalos otra vez para quitarlos." : "Cada efecto quita los anteriores. Toca uno con ✓ para quitarlo."),
         grid),
       h("div", { class: "fxgroup" }, "Ajustar a mano"),
       fold("🎨 Color", true,
@@ -1031,11 +1047,9 @@ const fx = {
   },
 };
 
-/**
- * «Puesto ahora»: los efectos activos de la superficie en una fila, cada uno con ✕ para quitarlo,
- * y «Quitar todos». Arriba del todo, para ver de un vistazo qué lleva sin abrir cada grupo.
- */
-function activeFxBar(app, look) {
+/** Cuántos efectos hay puestos (lo mismo que cuenta «Puesto ahora»). */
+function activeCount(look) { return look ? activeFx(look).length : 0; }
+function activeFx(look) {
   const D = DEFAULT_FX(), f = look.fx || {};
   const on = Object.keys(FX_RANGE).filter(k => f[k] !== undefined && Math.abs((+f[k] || 0) - (+D[k] || 0)) > 1e-6);
   const extra = [];
@@ -1044,7 +1058,15 @@ function activeFxBar(app, look) {
   if (f.colormap && f.colormap !== "none") extra.push(["colormap", "Mapa de color"]);
   if (f.invert) extra.push(["invert", "Negativo"]);
   if (f.polar) extra.push(["polar", "Túnel polar"]);
-  const chips = [...on.map(k => [k, FX_RANGE[k][0]]), ...extra];
+  return [...on.map(k => [k, FX_RANGE[k][0]]), ...extra];
+}
+/**
+ * «Puesto ahora»: los efectos activos de la superficie en una fila, cada uno con ✕ para quitarlo,
+ * y «Quitar todos». Arriba del todo, para ver de un vistazo qué lleva sin abrir cada grupo.
+ */
+function activeFxBar(app, look) {
+  const D = DEFAULT_FX();
+  const chips = activeFx(look);
   if (!chips.length) return h("div", { class: "fxactive" }, h("span", { class: "lab" }, "Sin efectos"), hint("Toca un efecto de la biblioteca o ajusta uno a mano más abajo."));
   return h("div", { class: "fxactive" },
     h("span", { class: "lab" }, `Puesto ahora (${chips.length})`),

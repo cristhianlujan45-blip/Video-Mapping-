@@ -27,7 +27,9 @@ export function cleanClip(c) {
   if (c.kind === "media") Object.assign(out, { mediaId: s(c.mediaId, 80) });
   if (c.kind === "color") out.color = HEX.test(c.color) ? c.color : "#ffffff";
   // Lo que el clip recuerda (como en Resolume): sus efectos y, si es video, cómo se reproduce y encaja.
-  if (c.kind !== "anim" && c.kind !== "shader" && c.fx && typeof c.fx === "object") out.fx = c.fx;
+  if (c.kind !== "anim" && c.fx && typeof c.fx === "object") out.fx = c.fx;
+  // Nombres de los efectos que se le arrastraron (para verlos en la casilla).
+  if (Array.isArray(c.fxNames) && c.fxNames.length) out.fxNames = c.fxNames.slice(0, 8).map(n => s(n, 40));
   if (c.kind === "media") {
     if (c.play) out.play = normalizePlay(c.play);
     if (Number.isFinite(+c.rate) && +c.rate !== 1) out.rate = Math.max(0.0625, Math.min(16, +c.rate));

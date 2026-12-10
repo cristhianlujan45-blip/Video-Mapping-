@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Sobreponer y efectos|Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -202,15 +202,30 @@ await test("pestaña Animaciones: sin selección crea una superficie a pantalla 
   assert.equal(await page.evaluate(() => window.__lumamap.lookSel().fx.rotate), 180);
   await page.evaluate(() => window.__lumamap.openTab("anim"));
 });
-await test("biblioteca de efectos: aplicar «Contorno neón» y combinar «Espejo selfie»", async () => {
+await test("biblioteca de efectos: «Contorno neón» y «Espejo selfie» se suman; tocar uno puesto lo quita; «Cambiar» sustituye", async () => {
   await page.evaluate(() => window.__lumamap.openTab("fx"));
   await page.locator(".fxlib .chip", { hasText: "Contorno neón" }).first().click();
-  await page.evaluate(() => { [...document.querySelectorAll("#panelBody .toggle")].find(t => /Combinar con el efecto actual/.test(t.textContent)).querySelector("input").click(); });   // Combinar
+  // Por defecto se SUMAN (antes había que encontrar un interruptor y cada efecto borraba el anterior).
+  await page.locator("#panelBody .seg button", { hasText: "Sumar" }).waitFor();
   // Se abre en «⭐ Destacadas»; «Espejo selfie» está en «Todas» (y en su categoría).
   assert.equal(await page.locator(".fxlib .chip", { hasText: "Espejo selfie" }).count(), 0, "las destacadas primero");
   await page.locator("#panelBody .sec", { hasText: "Biblioteca de efectos" }).locator(".chip", { hasText: /^Todas · \d+$/ }).click();
   await page.locator(".fxlib .chip", { hasText: "Espejo selfie" }).first().click();
-  const fx = await page.evaluate(() => window.__lumamap.lookSel().fx);
+  let fx = await page.evaluate(() => window.__lumamap.lookSel().fx);
+  assert.equal(fx.edges, 1); assert.equal(fx.flipX, true);
+  // Los puestos llevan ✓; tocar «Contorno neón» otra vez lo quita y el espejo sigue.
+  assert.equal(await page.locator(".fxlib .chip.on", { hasText: "Contorno neón" }).count(), 1);
+  await page.locator(".fxlib .chip.on", { hasText: "Contorno neón" }).first().click();
+  fx = await page.evaluate(() => window.__lumamap.lookSel().fx);
+  assert.equal(fx.edges, 0); assert.equal(fx.flipX, true);
+  // «Cambiar»: el efecto nuevo quita los de antes.
+  await page.locator("#panelBody .seg button", { hasText: "Cambiar" }).click();
+  await page.locator(".fxlib .chip", { hasText: "Contorno neón" }).first().click();
+  fx = await page.evaluate(() => window.__lumamap.lookSel().fx);
+  assert.equal(fx.edges, 1); assert.equal(fx.flipX, false);
+  await page.locator("#panelBody .seg button", { hasText: "Sumar" }).click();
+  await page.locator(".fxlib .chip", { hasText: "Espejo selfie" }).first().click();
+  fx = await page.evaluate(() => window.__lumamap.lookSel().fx);
   assert.equal(fx.edges, 1); assert.equal(fx.flipX, true);
 });
 await test("catálogo de animaciones y texto animado desde el panel", async () => {
@@ -3452,6 +3467,48 @@ await test("Objetos 3D: en Crear se pone una pirámide (o casa, cilindro…) con
   assert.equal(faces.at(-1), 0, "deshacer quita el objeto: " + faces);
 });
 
+await test("Sobreponer y efectos a la mesa: una animación encima deja ver lo de abajo, los efectos llegan a la capa y se arrastran a una casilla y a una columna", async () => {
+  await page.bringToFront();
+  const sid = await page.evaluate(() => { const a = window.__lumamap; for (let i = 0; i < 3; i++) document.getElementById("modal")?._close?.(null);
+    a.actions.addShape("rect", { big: true }); a.actions.setSource({ type: "color", color: "#ff0000" }); return a.S.sel; });
+  try {
+    // Una animación encima entra «Aclarando»: su negro no tapa el rojo de debajo.
+    const L = await page.evaluate(() => window.__lumamap.actions.addStackLayer({ type: "gen", gen: "bars", color: "#00ff00", color2: "#000000" }, "Barras"));
+    assert.equal(L.blend, "screen");
+    // Los efectos de la superficie van también a la capa de dentro.
+    const sl = await page.evaluate(async (sid) => { const C = await import("./js/compose.js"); const a = window.__lumamap, l = a.scene().looks[sid];
+      a.edit(() => { l.fx = { ...l.fx, kaleido: 6 }; }); return C.stackLook(l, l.stack[0]).fx.kaleido; }, sid);
+    assert.equal(sl, 6);
+    // Arrastrar un efecto de la biblioteca a la casilla 2 de esta capa: se guarda ahí lo que se ve, con el efecto.
+    await page.evaluate(() => { const a = window.__lumamap; a.openTab(null); a.openTab("fx"); });
+    if (!(await page.locator("#layerbar .lbcell").count())) return;   // sin franja (pantalla pequeña): nada más que probar
+    const chip = page.locator(".fxlib .chip", { hasText: /Duotono rosa\/cian$/ }).first();
+    await chip.scrollIntoViewIfNeeded();
+    const drag = async (target) => {
+      const b1 = await chip.boundingBox(), b2 = await target.boundingBox();
+      await page.mouse.move(b1.x + 10, b1.y + 10); await page.mouse.down();
+      await page.mouse.move(b1.x + 30, b1.y + 30, { steps: 3 });
+      await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2, { steps: 8 });
+      assert.equal(await target.evaluate(el => el.classList.contains("drophover")), true, "se ilumina donde se suelta");
+      await page.mouse.up();
+    };
+    await drag(page.locator(`#layerbar .lbcell[data-sid="${sid}"][data-col="1"]`));
+    const c1 = await page.evaluate((sid) => window.__lumamap.S.project.settings.deck.cells[sid][1], sid);
+    assert.equal(c1.kind, "color"); assert.equal(c1.fx.duotone, 1); assert.deepEqual(c1.fxNames, ["Duotono rosa/cian"]);
+    await page.locator(`#layerbar .lbcell[data-sid="${sid}"][data-col="1"] .fxb`).waitFor();
+    // Al botón de la columna: a todas las casillas llenas de esa columna (y se suma a lo que ya tenían).
+    await page.evaluate((sid) => { const a = window.__lumamap; a.edit(() => { a.S.project.settings.deck.cells[sid][1].fx.kaleido = 4; }); a.renderLayerbar(); }, sid);
+    await drag(page.locator('#layerbar .lbcolbtn[data-col="1"]'));
+    const c2 = await page.evaluate((sid) => window.__lumamap.S.project.settings.deck.cells[sid][1], sid);
+    assert.equal(c2.fx.kaleido, 4); assert.equal(c2.fx.duotone, 1);
+    // Al lanzarla, el clip entra con sus efectos.
+    await page.evaluate((sid) => { const a = window.__lumamap; a.S.project.settings.deck.fade = 0; a.actions.deckLaunch(sid, 1); }, sid);
+    assert.deepEqual(await page.evaluate(() => { const f = window.__lumamap.lookSel().fx; return [f.duotone, f.kaleido]; }), [1, 4]);
+  } finally {
+    await page.evaluate((sid) => { const a = window.__lumamap, P = a.S.project; delete P.settings.deck.cells[sid]; P.settings.deck.fade = 0.5;
+      P.surfaces = P.surfaces.filter(s => s.id !== sid); a.select(P.surfaces[0]?.id || null); a.changed({ panel: true }); a.openTab(null); }, sid);
+  }
+});
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));
 
 await browser.close();

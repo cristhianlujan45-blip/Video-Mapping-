@@ -257,7 +257,8 @@ export class Compositor {
 
 /** Una capa de dentro como «look» para dibujarla con la misma forma, máscara y deformación. */
 export function stackLook(look, L) {
-  return { ...look, source: L.source, fit: L.fit, opacity: L.opacity, blend: L.blend, fx: L.fx || STACK_FX, next: null, stack: null,
+  // Los efectos de la superficie van también a sus capas de dentro (los efectos son de lo que se ve).
+  return { ...look, source: L.source, fit: L.fit, opacity: L.opacity, blend: L.blend, fx: L.fx || look.fx || STACK_FX, next: null, stack: null, layerId: L.id,
     audio: { ...look.audio, enabled: false } };
 }
 

@@ -38,7 +38,7 @@ export function renderLayerbar(app) {
     app.selIds?.().length > 1 ? btn({ label: "🔗 Agrupar seleccionadas", kind: "small primary", title: "Un solo fader para todas las seleccionadas", onClick: () => { A.groupSelected(); renderLayerbar(app); } }) : null,
     btn({ label: "⊞ Mesa completa", kind: "small", title: "Todas las columnas, autopiloto y al golpe", onClick: () => openDeck(app).then(() => renderLayerbar(app)) }));
   const colHead = h("div", { class: "lbrow lbcols" }, h("div", { class: "lbname" }, h("small", {}, "Lanzar columna →")),
-    ...Array.from({ length: cols }, (_, c) => h("button", { class: `lbcolbtn ${app.deckState?.col === c ? "live" : ""}`, title: `Lanzar la columna ${c + 1} en todas las capas a la vez`, onclick: () => {
+    ...Array.from({ length: cols }, (_, c) => h("button", { class: `lbcolbtn ${app.deckState?.col === c ? "live" : ""}`, "data-col": c, title: `Lanzar la columna ${c + 1} en todas las capas a la vez · suelta aquí un efecto para ponérselo a toda la columna`, onclick: () => {
       const n = A.deckLaunchCol(c); if (!n) toast(`La columna ${c + 1} está vacía: toca una casilla vacía para poner algo`); paint(bar, app);
     } }, `▶ ${D.colNames?.[c] || c + 1}`)));
   const list = h("div", { class: "lblist" }, colHead);
@@ -107,7 +107,8 @@ function surfRow(app, s, cols, inGroup) {
       if (th === null) cell.style.background = clip.color;
       else { const img = h("img", { alt: "" }); if (typeof th === "function") lazyThumb(img, th); else if (th) img.src = th; cell.append(img); }
       cell.append(h("span", { class: "nm" }, clip.name));
-      if (clip.saved || (clip.kind === "media" && (clip.fx || clip.play))) cell.append(h("span", { class: "badge", title: "Guarda sus efectos y cómo se reproduce" }, "📌"));
+      if (clip.fxNames?.length) cell.append(h("span", { class: "badge fxb", title: "Efectos: " + clip.fxNames.join(", ") }, "✨" + clip.fxNames.length));
+      else if (clip.saved || (clip.kind === "media" && (clip.fx || clip.play))) cell.append(h("span", { class: "badge", title: "Guarda sus efectos y cómo se reproduce" }, "📌"));
     } else cell.append(h("span", { class: "plus" }, "+"));
     cell.addEventListener("click", () => {
       if (!clip) return openDeck(app, { sid: s.id, col: c }).then(() => renderLayerbar(app));

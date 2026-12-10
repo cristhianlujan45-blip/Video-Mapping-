@@ -1283,7 +1283,9 @@ export const STACK_MAX = 8;
 /** Una capa encima del contenido de la superficie: su propio contenido, transparencia y mezcla. */
 export function createStackLayer(source = {}, name = "Capa") {
   return { id: "L" + Math.random().toString(36).slice(2, 9), name, source: { ...DEFAULT_SOURCE(), ...source }, fit: source.type === "media" ? "cover" : "stretch",
-    opacity: 1, blend: "normal", hidden: false, fx: null };
+    // Una animación o un shader encima entra «Aclarando»: su fondo negro deja ver lo de abajo
+    // (en «Normal» lo tapaba todo y parecía que no se podían sobreponer).
+    opacity: 1, blend: source.type === "gen" || source.type === "shader" ? "screen" : "normal", hidden: false, fx: null };
 }
 function normalizeStack(stack, base) {
   if (!Array.isArray(stack)) return [];

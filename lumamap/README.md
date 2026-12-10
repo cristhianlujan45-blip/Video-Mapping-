@@ -281,6 +281,7 @@ GPU muestra «no disponible» si Windows no lo expone.
   extremos (Mayús: de 15 en 15°). Para cualquier forma, el cuadrito **⤡** (o Alt + rueda, «＋/－»,
   teclas [ y ]) agranda o achica sin deformar; los círculos se mueven enteros (sin 48 puntos sueltos).
 - **Formas 3D listas**: cubo, caja alargada, torre, cubos apilados, escalera, casa, pirámide, prisma hexagonal y cilindro, con sus caras en un grupo (Crear → «Objetos 3D»). Una paleta cambia los colores de todas las caras a la vez (Animado, Liso con sombras o Degradado).
+- **Varios efectos a la vez**: los efectos de la biblioteca se suman (✓ = puesto; tocarlo otra vez lo quita) y se arrastran a una casilla, a una columna o a una capa de la mesa de clips. Las animaciones puestas encima (Capas de dentro) entran «Aclarando» y no tapan lo de abajo.
 - **Diseño elegante y temas de color**: interfaz ónix con oro champán, cabecera agrupada (Aprender · Herramientas · Edición), barra lateral por grupos (Crear · Show · Más) y menú numerado del 1 al 9. En ☰ → «5 · Apariencia»: Champán, Zafiro, Esmeralda o Neón. Solo cambia la interfaz, no lo que se proyecta.
 - **Diseño tipo Resolume (en el ordenador)**: menús a la izquierda con nombres claros (Crear, Qué se
   ve, Efectos, Forma, Orden, Escenas, En vivo, Música…), vista grande arriba, franja de **Capas** abajo

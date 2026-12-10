@@ -92,7 +92,7 @@ export function stackSection(app) {
     btn({ ic: "down", kind: "icon", title: "Más abajo", onClick: () => A.moveStackLayer(L.id, -1) }),
     btn({ ic: "trash", kind: "icon", title: "Quitar esta capa", onClick: () => A.removeStackLayer(L.id) })));
   return section(`🧱 Capas de dentro (${st.length}/${STACK_MAX})`,
-    hint("Varias imágenes en una misma superficie: la de arriba tapa a las de abajo. Usa «Se ve» para hacerla transparente y «Sumar luz» para que brille encima (un logo, humo, partículas…)."),
+    hint("Varias imágenes en una misma superficie. Las animaciones entran «Aclarando» (su negro deja ver lo de abajo); «Normal» tapa lo de abajo. Usa «Se ve» para hacerla transparente. Los efectos de la superficie van a todas sus capas."),
     ...rows,
     st.length ? h("div", { class: "stackrow base" }, h("span", { class: "sthumb base" }, "▣"), h("div", { class: "sname" }, h("b", {}, "Fondo: " + sourceName(app, look.source)), h("small", {}, "El contenido principal, debajo de todo"))) : null,
     btn({ label: "＋ Añadir capa encima", kind: "primary block", disabled: st.length >= STACK_MAX, onClick: add }));

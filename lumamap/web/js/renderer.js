@@ -1571,7 +1571,7 @@ export class Renderer {
     if (srcType === 0 && border <= 0) return;
     // 📼 Analógico y película: la imagen pasa antes por su cadena (con memoria de fotogramas).
     if (!o.flat && analogActive(fx)) {
-      const key = `${s.id}|${src.mediaId || src.gen || src.type}|${o.tr?.role ?? ""}`;
+      const key = `${s.id}${look.layerId ? ":" + look.layerId : ""}|${src.mediaId || src.gen || src.type}|${o.tr?.role ?? ""}`;
       // Tamaño de la superficie en esta salida: no hace falta más detalle que ese.
       const sa = surfaceAspect(s), v = o.view || { sx: 1, sy: 1 };
       const side = Math.ceil(Math.max(sa.w * Math.abs(v.sx || 1), sa.h * Math.abs(v.sy || 1)));

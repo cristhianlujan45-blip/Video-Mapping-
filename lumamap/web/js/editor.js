@@ -1005,6 +1005,32 @@ A.saveLookToCell = (sid = S.sel, col = null) => {
   toast(`📌 Guardado en la casilla ${col + 1}: al lanzarlo vuelve igual (efectos y reproducción)`);
   return col;
 };
+/**
+ * Efecto arrastrado a la mesa: se SUMA a los efectos que ya guarda la casilla (si estaba vacía,
+ * primero se guarda en ella lo que se ve ahora). Si esa casilla es la que suena, se ve al momento.
+ */
+A.deckAddFx = (sid, col, fx, name = "Efecto", { quiet = false } = {}) => {
+  const D = S.project.settings.deck;
+  if (!fx || !surf(sid) || col < 0) return false;
+  let clip = D.cells[sid]?.[col];
+  if (!clip) { if (A.saveLookToCell(sid, col) < 0) return false; clip = D.cells[sid][col]; }
+  const add = JSON.parse(JSON.stringify(fx)), clear = !Object.keys(add).length;   // «Limpio» quita los efectos del clip
+  clip.fx = clear ? {} : { ...(clip.fx || {}), ...add };
+  clip.fxNames = clear ? [] : [...new Set([...(clip.fxNames || []), String(name).slice(0, 40)])].slice(-8);
+  if (deckState.playing[sid] === col) { const l = lookOfId(sid); if (l) { l.fx = clear ? M.DEFAULT_FX() : { ...l.fx, ...add }; if (l.next?.fx) l.next.fx = clear ? M.DEFAULT_FX() : { ...l.next.fx, ...add }; } }
+  changed({ panel: true }); commit();
+  if (!quiet) toast(clear ? `Casilla ${col + 1} de «${surf(sid).name}» sin efectos` : `✨ ${name} → casilla ${col + 1} de «${surf(sid).name}» (${clip.fxNames.length} efecto${clip.fxNames.length > 1 ? "s" : ""})`);
+  return true;
+};
+/** Efecto arrastrado al botón de una columna: va a todas las casillas llenas de esa columna. */
+A.deckColFx = (col, fx, name = "Efecto") => {
+  const D = S.project.settings.deck;
+  const ids = S.project.surfaces.filter(s => D.cells[s.id]?.[col]).map(s => s.id);
+  if (!ids.length) { toast(`La columna ${col + 1} está vacía: suelta el efecto en una casilla y se guarda ahí lo que se ve`, "err"); return 0; }
+  for (const sid of ids) A.deckAddFx(sid, col, fx, name, { quiet: true });
+  toast(`✨ ${name} → columna ${col + 1} (${ids.length} casilla${ids.length > 1 ? "s" : ""})`);
+  return ids.length;
+};
 /** Lanza ya una casilla: entra con el fundido en vivo (sin llenar el deshacer: en directo se lanza mucho). */
 function deckFire(sid, col) {
   const clip = S.project.settings.deck.cells[sid]?.[col];
@@ -4668,8 +4694,20 @@ async function init() {
     if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
     return toProject(x, y);
   };
+  // Efectos soltados en la franja de capas: en una casilla, en el botón de una columna o en una capa.
+  const deckDropAt = (x, y, payload) => payload?.fx ? document.elementFromPoint(x, y)?.closest?.("#layerbar .lbcell, #layerbar .lbcolbtn, #layerbar .lbrow[data-surface]") || null : null;
+  let deckHov = null;
   setDropTarget((payload, x, y) => {
     S.dropHover = null;
+    deckHov?.classList.remove("drophover"); deckHov = null;
+    const t = deckDropAt(x, y, payload);
+    if (t) {
+      if (t.classList.contains("lbcell")) A.deckAddFx(t.dataset.sid, +t.dataset.col, payload.fx, payload.label);
+      else if (t.classList.contains("lbcolbtn")) A.deckColFx(+t.dataset.col, payload.fx, payload.label);
+      else { const l = lookOfId(t.dataset.surface); if (l) { l.fx = Object.keys(payload.fx).length ? { ...l.fx, ...payload.fx } : M.DEFAULT_FX(); select(t.dataset.surface); changed({ panel: true }); commit(); toast(`${payload.label} → «${surf(t.dataset.surface).name}»`); } }
+      renderBar();
+      return;
+    }
     const p = stagePoint(x, y);
     if (!p || !payload?.apply) return;
     let s = hitSurface(p);
@@ -4682,8 +4720,10 @@ async function init() {
     payload.apply(app);
     changed({ panel: true }); commit();
     toast(`${payload.label || "Hecho"} → «${s.name}»`);
-  }, (x, y) => {
-    const p = x === null || x === undefined ? null : stagePoint(x, y);
+  }, (x, y, payload) => {
+    const t = x === null || x === undefined ? null : deckDropAt(x, y, payload);
+    if (t !== deckHov) { deckHov?.classList.remove("drophover"); t?.classList.add("drophover"); deckHov = t; }
+    const p = x === null || x === undefined || t ? null : stagePoint(x, y);
     const id = p ? hitSurface(p)?.id || "new" : null;
     if (id !== S.dropHover) { S.dropHover = id; S.dropAt = p; }
     else S.dropAt = p;
