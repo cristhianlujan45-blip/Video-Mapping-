@@ -203,6 +203,18 @@ export class Compositor {
     return f ? this.r.texture(f.id, f.el, f.key) : null;
   }
 
+  /**
+   * Tiempo de las animaciones con la «Velocidad global» (Ajustes del proyecto): al cambiarla, sigue
+   * desde donde iba (sin saltos). Los fundidos y la música siguen el reloj normal.
+   */
+  animTime(project, time) {
+    const sp = project.settings?.speed ?? 1;
+    const A = this._anim;
+    if (!A || time < A.t0) { this._anim = { t0: time, a0: time, sp }; return time; }
+    if (sp !== A.sp) { const a = A.a0 + (time - A.t0) * A.sp; this._anim = { t0: time, a0: a, sp }; return a; }
+    return A.a0 + (time - A.t0) * A.sp;
+  }
+
   /** Lienzos temporales (captura, grabación): suelta el contexto de shaders y el aviso de plugins. */
   dispose() { this.offPlugins?.(); this.shaders.dispose(); for (const k of [...this.ffgl.map.keys()]) this.ffgl.drop(k); }
 
@@ -211,6 +223,7 @@ export class Compositor {
    * o = { layers:[{scene, alpha}], time, levels, view, live, master, clear, solo, screen }
    */
   frame(project, o) {
+    o = { ...o, atime: this.animTime(project, o.time) };
     // (sameFrame: otra casilla del mismo fotograma, en el mosaico: los videos no se vuelven a subir)
     if (!this.shared && !o.sameFrame) this.frameNo = (this.frameNo || 0) + 1;   // las salidas compartidas siguen el fotograma del editor
     this.project = project;
@@ -218,7 +231,8 @@ export class Compositor {
     if (o.blackout) return;
     for (const s of project.surfaces) {
       if (s.hidden) continue;
-      if (o.solo && o.solo !== s.id) continue;
+      const solo = o.solo || project.solo;   // «S» de una capa: solo se ve esa (también en la salida)
+      if (solo && solo !== s.id && project.surfaces.some(x => x.id === solo)) continue;
       if (o.screen && s.screen && s.screen !== o.screen) continue;   // sale por otra pantalla
       // Rectángulo de la salida en el lienzo (para cortinillas e iris), y desde abajo como gl_FragCoord.
       const ch = this.r.canvas?.height || 0, v = o.view || { sx: 1, sy: 1, tx: 0, ty: 0 };
@@ -231,7 +245,7 @@ export class Compositor {
         if (!look || look.hidden || alpha <= 0) continue;
         // Mezcla en vivo: «siguiente» (B) se funde encima de lo actual (A).
         const m = look.next ? mixOf(look, o.time) : 0;
-        const opts = { view: o.view, time: o.time, levels: o.levels, master: o.master, react: project.settings.react, tr, frameRect };
+        const opts = { view: o.view, time: o.time, atime: o.atime, levels: o.levels, master: o.master, react: project.settings.react, tr, frameRect };
         // Comparador antes/después (solo en el editor): a la izquierda de la línea, sin efectos.
         if (o.compare?.id === s.id && !tr && m < 0.001) {
           const tex = this.textureFor(scene, s, look, o);
@@ -282,7 +296,7 @@ Compositor.prototype.drawFaces = function (project, o, tiles) {
       const look = scene.looks[f.id];
       if (!look || look.hidden || alpha <= 0) continue;
       const m = look.next ? mixOf(look, o.time) : 0;
-      const opts = { view, time: o.time, levels: o.levels, master: o.master, react: project.settings.react, tr, frameRect: [t.x, H - t.y - t.h, t.w, t.h] };
+      const opts = { view, time: o.time, atime: this.animTime(project, o.time), levels: o.levels, master: o.master, react: project.settings.react, tr, frameRect: [t.x, H - t.y - t.h, t.w, t.h] };
       if (m < 0.999) this.r.drawSurface(f, look, { ...opts, alpha, tex: this.textureFor(scene, f, look, o) });
       if (m > 0.001) { const b = deckB(look); this.r.drawSurface(f, b, { ...opts, alpha: alpha * m, tex: this.textureFor(scene, f, b, o, ":B") }); }
     }

@@ -1477,3 +1477,15 @@ body.perfmode #top .tgrp{display:none!important;}
 /* Soltar un efecto en la franja de capas: la casilla, la columna o la capa se ilumina. */
 #layerbar .drophover{outline:2px solid var(--acc);outline-offset:-2px;box-shadow:var(--glow);}
 .lbcell .badge.fxb{font-size:9.5px;font-weight:700;color:var(--on-acc);background:var(--acc);border-radius:6px;padding:0 4px;}
+/* Efectos favoritos: el corazón va pegado a su efecto. */
+.fxlib .fxitem{display:inline-flex;align-items:center;gap:0;}
+.fxlib .fxitem .chip{border-top-right-radius:0;border-bottom-right-radius:0;}
+.fxfav{min-width:28px;height:100%;min-height:30px;padding:0 6px;border:1px solid var(--line);border-left:0;border-radius:0 999px 999px 0;background:var(--bg3);color:var(--dim);font-size:14px;line-height:1;}
+.fxfav.on{color:var(--acc2);}
+.fxfav:hover{color:var(--acc);}
+/* Solo de una capa (S) y controles de la mesa en la franja. */
+.lbsolo{flex:none;width:22px;height:22px;border-radius:5px;border:1px solid var(--line);background:var(--bg3);color:var(--dim);font-size:11px;font-weight:800;line-height:1;padding:0;}
+.lbsolo.on{background:var(--acc);border-color:var(--acc);color:var(--on-acc);box-shadow:var(--glow);}
+.lbtrig,.lbspeed{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);white-space:nowrap;}
+.lbspeed b{min-width:30px;color:var(--tx);font-weight:600;font-size:12px;}
+.lbspeed .lbfader{width:80px;}

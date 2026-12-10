@@ -8,7 +8,7 @@ import { animThumb, genThumb } from "./thumbs.js";
 import { lazyThumb } from "./ui.js";
 
 /** Nombres fáciles para las mezclas. */
-export const BLEND_EASY = { normal: "Normal (tapa)", add: "Sumar luz", screen: "Aclarar", multiply: "Oscurecer" };
+export const BLEND_EASY = { normal: "Normal (tapa)", add: "Sumar luz", screen: "Aclarar", multiply: "Oscurecer", lighten: "Lo más claro", subtract: "Restar luz" };
 
 /** Miniatura de cualquier contenido (video/foto, animación, color…). */
 export function sourceThumb(app, src) {

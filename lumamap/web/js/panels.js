@@ -863,7 +863,11 @@ function transportControls(app, look, mediaId) {
 }
 
 /* ---------------------------------------------------------------- Efectos */
-const fxUI = { cat: FEATURED_TAB, q: "", combine: true };   // por defecto los efectos se SUMAN (varios a la vez)
+const fxUI = { cat: FEATURED_TAB, q: "", combine: true };
+/** Efectos favoritos (♥, como en Resolume): en este equipo. */
+const FAV_TAB = "♥ Favoritos", FAV_KEY = "lumamap:fxFavs";
+const fxFavs = (() => { try { return new Set(JSON.parse(localStorage.getItem(FAV_KEY) || "[]")); } catch { return new Set(); } })();
+const saveFavs = () => { try { localStorage.setItem(FAV_KEY, JSON.stringify([...fxFavs])); } catch {} };   // por defecto los efectos se SUMAN (varios a la vez)
 /** ¿Este efecto de la biblioteca está puesto ahora? (todos sus valores coinciden) */
 const fxIsOn = (f, e) => { const ks = Object.keys(e.fx || {}); return ks.length > 0 && ks.every(k => typeof e.fx[k] === "number" ? Math.abs((+f[k] || 0) - e.fx[k]) < 1e-6 : f[k] === e.fx[k]); };
 /** Pone un efecto (sumado o en lugar de lo que había) o, si ya estaba, lo quita. */
@@ -899,8 +903,8 @@ const fx = {
       const q = fxUI.q.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       grid.innerHTML = "";
       const match = (e) => (e.name + " " + e.cat).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(q);
-      const list = q ? FX_LIBRARY.filter(e => (fxUI.cat === "Todas" || fxUI.cat === FEATURED_TAB || e.cat === fxUI.cat) && match(e))
-        : fxUI.cat === FEATURED_TAB ? featuredFx(FX_LIBRARY) : FX_LIBRARY.filter(e => fxUI.cat === "Todas" || e.cat === fxUI.cat);
+      const list = q ? FX_LIBRARY.filter(e => (fxUI.cat === "Todas" || fxUI.cat === FEATURED_TAB || e.cat === fxUI.cat || (fxUI.cat === FAV_TAB && fxFavs.has(e.name))) && match(e))
+        : fxUI.cat === FEATURED_TAB ? featuredFx(FX_LIBRARY) : fxUI.cat === FAV_TAB ? FX_LIBRARY.filter(e => fxFavs.has(e.name)) : FX_LIBRARY.filter(e => fxUI.cat === "Todas" || e.cat === fxUI.cat);
       for (const e of list) {
         const on = fxIsOn(f, e);
         const chip = h("button", { class: `chip ${on ? "on" : ""}`, title: on ? "Puesto · toca para quitarlo" : e.cat, "aria-pressed": on ? "true" : "false", onclick: () => {
@@ -912,13 +916,19 @@ const fx = {
           const n = activeCount(app.lookSel());
           toast(added ? `${e.name} ✓${fxUI.combine && n > 1 ? ` · ${n} efectos a la vez` : ""}${looks.length > 1 ? ` · en ${looks.length} superficies` : ""}` : `${e.name} quitado`);
         } }, on ? "✓ " + e.name : e.name);
+        const fav = fxFavs.has(e.name);
+        const heart = h("button", { class: `fxfav ${fav ? "on" : ""}`, title: fav ? "Quitar de favoritos" : "Añadir a favoritos", "aria-label": (fav ? "Quitar de favoritos: " : "Favorito: ") + e.name, onclick: () => {
+          if (fxFavs.has(e.name)) fxFavs.delete(e.name); else fxFavs.add(e.name);
+          saveFavs(); app.renderPanel();
+        } }, fav ? "♥" : "♡");
         draggable(chip, () => ({ label: e.name, fx: e.fx, apply: (app) => app.edit(() => { const l = app.lookSel(); if (l) l.fx = fxUI.combine ? { ...l.fx, ...e.fx } : { ...DEFAULT_FX(), ...e.fx }; }) }));
-        grid.append(chip);
+        grid.append(h("span", { class: "fxitem" }, chip, heart));
       }
-      if (!list.length) grid.append(hint("Ningún efecto con ese nombre."));
+      if (!list.length) grid.append(hint(fxUI.cat === FAV_TAB && !q ? "Aún no tienes favoritos: toca ♡ junto a un efecto." : "Ningún efecto con ese nombre."));
     };
-    for (const c of [FEATURED_TAB, "Todas", ...FX_CATEGORIES]) {
-      const n = c === "Todas" ? FX_LIBRARY.length : c === FEATURED_TAB ? featuredFx(FX_LIBRARY).length : FX_LIBRARY.filter(e => e.cat === c).length;
+    if (fxUI.cat === FAV_TAB && !fxFavs.size) fxUI.cat = FEATURED_TAB;
+    for (const c of [...(fxFavs.size ? [FAV_TAB] : []), FEATURED_TAB, "Todas", ...FX_CATEGORIES]) {
+      const n = c === "Todas" ? FX_LIBRARY.length : c === FEATURED_TAB ? featuredFx(FX_LIBRARY).length : c === FAV_TAB ? fxFavs.size : FX_LIBRARY.filter(e => e.cat === c).length;
       const b = h("button", { class: `chip ${fxUI.cat === c ? "on" : ""}`, onclick: () => {
         fxUI.cat = c; cats.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === b)); renderGrid();
       } }, `${fxCatLabel(c)} · ${n}`);
@@ -942,7 +952,7 @@ const fx = {
         h("div", { class: "sl-head" }, h("span", { class: "lab" }, "Al tocar un efecto")),
         segmented({ options: [["sumar", "➕ Sumar"], ["cambiar", "🔁 Cambiar"]], value: fxUI.combine ? "sumar" : "cambiar", small: true,
           onChange: (v) => { fxUI.combine = v === "sumar"; } }),
-        hint("Arrastra un efecto a una casilla o al botón de una columna de la franja de abajo: se guarda en ese clip."),
+        hint("Arrastra un efecto a la franja de abajo: a una casilla con clip (se le suma), a una vacía (casilla de solo efecto: al lanzarla se suma a lo que suena) o al botón de una columna (a toda la columna). ♡ lo guarda en Favoritos."),
         hint(fxUI.combine ? "Los efectos se suman. Los que tienen ✓ están puestos: tócalos otra vez para quitarlos." : "Cada efecto quita los anteriores. Toca uno con ✓ para quitarlo."),
         grid),
       h("div", { class: "fxgroup" }, "Ajustar a mano"),
@@ -1693,7 +1703,8 @@ const inspect = {
       look.source.type === "media" ? section("▶ Cómo se reproduce el video", transportControls(app, look, look.source.mediaId)) : null,
       section("📌 Guardar en la mesa de clips",
         hint("Guarda lo que se ve ahora (con sus efectos, su tramo y cómo se reproduce) en la siguiente casilla libre de esta capa. Al lanzarlo vuelve exactamente igual."),
-        btn({ label: "📌 Guardar en la mesa", kind: "block", onClick: () => A.saveLookToCell(s.id) })),
+        btn({ label: "📌 Guardar en la mesa", kind: "block", onClick: () => A.saveLookToCell(s.id) }),
+        toggle({ label: "Ignorar columna", hint: "Al lanzar una columna entera, esta capa sigue con lo suyo", value: !!s.noCol, onChange: (v) => A.setNoCol(s.id, v) })),
       sizeSection(app),
       frameSection(app),
       stackSection(app),

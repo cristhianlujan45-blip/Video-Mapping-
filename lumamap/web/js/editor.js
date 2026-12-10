@@ -960,7 +960,7 @@ A.setGroup = (gid, patch) => {
 /** Opacidad de la superficie (el fader de su capa). */
 A.setLayerOpacity = (id, v) => { const l = lookOfId(id); if (l) { l.opacity = Math.max(0, Math.min(1, v)); changed(); commitSoon(); } };
 
-const deckState = { playing: {}, pending: [], autoAt: null, col: -1 };   // superficie → columna sonando; lanzamientos en espera
+const deckState = { playing: {}, pending: [], autoAt: null, col: -1, fxLive: {} };   // fxLive: superficie → columnas de efecto puestas   // superficie → columna sonando; lanzamientos en espera
 app.deckState = deckState;
 function deckSource(c) {
   if (c.kind === "media") return { type: "media", mediaId: c.mediaId };
@@ -1013,11 +1013,17 @@ A.deckAddFx = (sid, col, fx, name = "Efecto", { quiet = false } = {}) => {
   const D = S.project.settings.deck;
   if (!fx || !surf(sid) || col < 0) return false;
   let clip = D.cells[sid]?.[col];
-  if (!clip) { if (A.saveLookToCell(sid, col) < 0) return false; clip = D.cells[sid][col]; }
+  // Casilla vacía: se vuelve una casilla de solo efecto (al lanzarla, el efecto se suma a lo que suena).
+  if (!clip) {
+    if (col >= D.cols) { if (D.cols >= 32) return false; D.cols = col + 1; }
+    const row = D.cells[sid] ||= [];
+    for (let i = 0; i < D.cols; i++) if (row[i] === undefined) row[i] = null;
+    clip = row[col] = { kind: "fx", name: String(name).slice(0, 80), fx: {} };
+  }
   const add = JSON.parse(JSON.stringify(fx)), clear = !Object.keys(add).length;   // «Limpio» quita los efectos del clip
   clip.fx = clear ? {} : { ...(clip.fx || {}), ...add };
   clip.fxNames = clear ? [] : [...new Set([...(clip.fxNames || []), String(name).slice(0, 40)])].slice(-8);
-  if (deckState.playing[sid] === col) { const l = lookOfId(sid); if (l) { l.fx = clear ? M.DEFAULT_FX() : { ...l.fx, ...add }; if (l.next?.fx) l.next.fx = clear ? M.DEFAULT_FX() : { ...l.next.fx, ...add }; } }
+  if (deckLive(sid, col)) { const l = lookOfId(sid); if (l) { l.fx = clear ? M.DEFAULT_FX() : { ...l.fx, ...add }; if (l.next?.fx) l.next.fx = clear ? M.DEFAULT_FX() : { ...l.next.fx, ...add }; } }
   changed({ panel: true }); commit();
   if (!quiet) toast(clear ? `Casilla ${col + 1} de «${surf(sid).name}» sin efectos` : `✨ ${name} → casilla ${col + 1} de «${surf(sid).name}» (${clip.fxNames.length} efecto${clip.fxNames.length > 1 ? "s" : ""})`);
   return true;
@@ -1031,13 +1037,34 @@ A.deckColFx = (col, fx, name = "Efecto") => {
   toast(`✨ ${name} → columna ${col + 1} (${ids.length} casilla${ids.length > 1 ? "s" : ""})`);
   return ids.length;
 };
+/** «S» (Solo) de una capa: solo se ve esa, también en la salida. Otra vez: se ven todas. */
+A.toggleSolo = (sid) => {
+  S.project.solo = S.project.solo === sid ? null : sid;
+  if (!S.project.solo) delete S.project.solo;
+  changed({ panel: true }); sendState?.(true); renderBar();
+  toast(S.project.solo ? `Solo «${surf(sid)?.name}»: las demás capas no se ven` : "Se ven todas las capas");
+};
+/** Velocidad global de todo lo que se mueve (animaciones y videos). */
+A.setSpeed = (v) => { S.project.settings.speed = Math.max(0, Math.min(4, +v || 0)); changed(); commitSoon(); };
+/** «Ignorar columna»: esta capa no cambia al lanzar una columna entera. */
+A.setNoCol = (sid, v) => { const s = surf(sid); if (!s) return; if (v) s.noCol = true; else delete s.noCol; changed({ panel: true }); commit(); renderBar(); };
 /** Lanza ya una casilla: entra con el fundido en vivo (sin llenar el deshacer: en directo se lanza mucho). */
 function deckFire(sid, col) {
   const clip = S.project.settings.deck.cells[sid]?.[col];
   const l = S.project.surfaces.some(s => s.id === sid) && lookOfId(sid);
   if (!clip || !l) return false;
   if (clip.kind === "media" && !S.project.media.some(m => m.id === clip.mediaId && !m.pending)) return false;
+  // Casilla de solo efecto: se suma a lo que suena (el contenido no cambia).
+  if (clip.kind === "fx") {
+    const add = clip.fx || {};
+    l.fx = Object.keys(add).length ? { ...l.fx, ...add } : M.DEFAULT_FX();
+    if (l.next?.fx) l.next.fx = { ...l.next.fx, ...add };
+    (deckState.fxLive[sid] ||= new Set()).add(col);
+    changed();
+    return true;
+  }
   if (l.next) vjTake(sid);
+  delete deckState.fxLive[sid];   // el clip nuevo trae sus propios efectos
   l.next = { source: { ...M.DEFAULT_SOURCE(), ...deckSource(clip) }, fx: clip.fx ? { ...M.DEFAULT_FX(), ...clip.fx } : null, fit: clip.fit || (clip.kind === "media" ? "cover" : null) };
   // El clip trae cómo se reproduce (bucle, una vez, ida y vuelta, tramo, al ritmo) y su velocidad.
   if (clip.kind === "media" && (clip.play || clip.rate)) { l.play = { ...transportDefault(), ...(clip.play || {}) }; l.rate = clip.rate || 1; }
@@ -1052,10 +1079,42 @@ function deckFire(sid, col) {
   changed();
   return true;
 }
+/** ¿Suena ahora esta casilla? (un clip o una casilla de efecto puesta) */
+const deckLive = (sid, col) => deckState.playing[sid] === col || !!deckState.fxLive[sid]?.has(col);
+app.deckLive = deckLive;
+/**
+ * Quitar una casilla que suena (Alternar o Piano, como en Resolume): una de efecto quita su efecto;
+ * un clip se funde a nada (la casilla sigue ahí para lanzarla otra vez).
+ */
+A.deckEject = (sid, col) => {
+  const clip = S.project.settings.deck.cells[sid]?.[col], l = surf(sid) && lookOfId(sid);
+  if (!clip || !l) return false;
+  if (clip.kind === "fx") {
+    if (!deckState.fxLive[sid]?.has(col)) return false;
+    const D0 = M.DEFAULT_FX();
+    for (const k of Object.keys(clip.fx || {})) l.fx[k] = D0[k];
+    deckState.fxLive[sid].delete(col);
+    changed();
+    return true;
+  }
+  if (deckState.playing[sid] !== col) return false;
+  if (l.next) vjTake(sid);
+  l.next = { source: { ...M.DEFAULT_SOURCE(), type: "none" }, fx: null, fit: null };
+  l.mix = 0; l.fade = null;
+  clearTimeout(takeTimers.get(sid));
+  const dur = S.playing ? (S.project.settings.deck.fade ?? S.liveFade) : 0;
+  if (!dur) vjTake(sid);
+  else { l.fade = { t0: S.clock, dur }; takeTimers.set(sid, setTimeout(() => vjTake(sid, l), dur * 1000 + 30)); }
+  delete deckState.playing[sid];
+  changed();
+  return true;
+};
 /** Lanza una casilla (al instante o en el siguiente golpe/compás según la mesa). */
-A.deckLaunch = (sid, col) => {
+A.deckLaunch = (sid, col, { press = false } = {}) => {
   const D = S.project.settings.deck;
   if (!D.cells[sid]?.[col]) return false;
+  // «Alternar»: tocar la que suena la quita. (En «Piano» la quita soltar el botón.)
+  if (D.trigger === "toggle" && !press && deckLive(sid, col)) return A.deckEject(sid, col);
   if (D.quantize === "off" || !S.playing) return deckFire(sid, col);
   deckState.pending = deckState.pending.filter(p => p.sid !== sid);
   deckState.pending.push({ sid, col, at: quantizeAt(lfoClock.beat, D.quantize) });
@@ -1065,7 +1124,8 @@ A.deckLaunch = (sid, col) => {
 A.deckLaunchCol = (col) => {
   const D = S.project.settings.deck;
   let n = 0;
-  for (const s of S.project.surfaces) if (D.cells[s.id]?.[col] && A.deckLaunch(s.id, col)) n++;
+  // «Ignorar columna» (como en Resolume): esa capa sigue con lo suyo.
+  for (const s of S.project.surfaces) if (!s.noCol && D.cells[s.id]?.[col] && A.deckLaunch(s.id, col, { press: true })) n++;
   if (n) { deckState.col = col; deckState.autoAt = null; }
   return n;
 };
@@ -4049,7 +4109,7 @@ function tick(now) {
   });
   const allLooks = layers.flatMap(l => Object.values(l.scene.looks));
   pool.applyLookAudio(allLooks, S.muted || outputPlaysAudio());
-  pool.transport(allLooks, dt, S.levels?.bpm || S.project.settings.bpm || 120, S.playing);
+  pool.transport(allLooks, dt * (S.project.settings.speed ?? 1), S.levels?.bpm || S.project.settings.bpm || 120, S.playing);
   // Luces: el video alimenta los pixel maps y los fixtures (muestreo en la GPU).
   dmx.tick(now, { project: RP.project, layers, time: S.clock, levels: S.levels, master: RP.master });
   if (!document.hidden && !S.previewSkip) { drawOverlay(v, view); drawCompare(ovCtx(), v, DPR()); drawLoupe(v, view); }

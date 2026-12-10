@@ -341,7 +341,7 @@ export const ANIM_CATEGORIES = [...new Set(AL.map(x => x.cat))].sort((a, b) => (
 export const GEN_INDEX = Object.fromEntries(GENERATORS.map((g, i) => [g.id, i]));
 
 export const BLEND_MODES = [
-  ["normal", "Normal"], ["add", "Sumar"], ["screen", "Trama"], ["multiply", "Multiplicar"],
+  ["normal", "Normal"], ["add", "Sumar"], ["screen", "Trama"], ["multiply", "Multiplicar"], ["lighten", "Lo más claro"], ["subtract", "Restar"],
 ];
 
 export const BORDER_ANIMS = [
@@ -926,7 +926,7 @@ export function normalizeInteractive(c) {
 
 export function defaultSettings() {
   return {
-    transitionMs: 800, autoAdvance: false, loopScenes: true, bpm: 120,
+    transitionMs: 800, autoAdvance: false, loopScenes: true, bpm: 120, speed: 1,
     // VJ automático: estilo, intensidad, «cada pantalla distinta», recolorear y el set de clips.
     vj: { style: "techno", intensity: 0.7, variety: false, recolor: true, palette: null, clips: [] },
     // «Animar al ritmo»: parámetros que suben y bajan solos con el tempo (lfo.js).
@@ -1240,6 +1240,10 @@ export function normalizeProject(json) {
     panel: normalizePanel(st.panel),
     deck: normalizeDeck(st.deck),
   };
+  // Velocidad global de todo lo que se mueve (como la «S» de la composición en Resolume).
+  json.settings.speed = Number.isFinite(+st.speed) ? Math.max(0, Math.min(4, +st.speed)) : 1;
+  delete json.solo;   // «Solo» es del momento: no se guarda
+  for (const s of json.surfaces) if (s.noCol != null) { if (s.noCol) s.noCol = true; else delete s.noCol; }
   json.stage3d = normalizeStage3d(json.stage3d);
   json.networks = normalizeNetworks(json.networks);
   if (!json.scenes.length) json.scenes.push(createScene());

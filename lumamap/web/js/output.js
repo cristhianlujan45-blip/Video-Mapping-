@@ -218,7 +218,7 @@ function tick() {
   if (pool) {
     const looks = sceneLayers(project, null, now).flatMap(l => Object.values(l.scene.looks));
     pool.applyLookAudio(looks, st.muted);
-    pool.transport(looks, Math.min(0.1, (now - (lastTick || now)) / 1000), project.settings?.bpm || 120, st.playing);
+    pool.transport(looks, Math.min(0.1, (now - (lastTick || now)) / 1000) * (project.settings?.speed ?? 1), project.settings?.bpm || 120, st.playing);
   }
   lastTick = now;
 }

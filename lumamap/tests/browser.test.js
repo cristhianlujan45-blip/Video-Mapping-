@@ -3467,7 +3467,7 @@ await test("Objetos 3D: en Crear se pone una pirámide (o casa, cilindro…) con
   assert.equal(faces.at(-1), 0, "deshacer quita el objeto: " + faces);
 });
 
-await test("Sobreponer y efectos a la mesa: una animación encima deja ver lo de abajo, los efectos llegan a la capa y se arrastran a una casilla y a una columna", async () => {
+await test("Sobreponer y efectos a la mesa: una animación encima deja ver lo de abajo, los efectos llegan a la capa y se arrastran a una casilla y a una columna; como Resolume: Alternar, Solo, Ignorar columna, Velocidad, mezclas y favoritos", async () => {
   await page.bringToFront();
   const sid = await page.evaluate(() => { const a = window.__lumamap; for (let i = 0; i < 3; i++) document.getElementById("modal")?._close?.(null);
     a.actions.addShape("rect", { big: true }); a.actions.setSource({ type: "color", color: "#ff0000" }); return a.S.sel; });
@@ -3492,20 +3492,48 @@ await test("Sobreponer y efectos a la mesa: una animación encima deja ver lo de
       assert.equal(await target.evaluate(el => el.classList.contains("drophover")), true, "se ilumina donde se suelta");
       await page.mouse.up();
     };
+    // En una casilla vacía: se vuelve una casilla de solo efecto (como los «effect clips» de Resolume).
     await drag(page.locator(`#layerbar .lbcell[data-sid="${sid}"][data-col="1"]`));
     const c1 = await page.evaluate((sid) => window.__lumamap.S.project.settings.deck.cells[sid][1], sid);
-    assert.equal(c1.kind, "color"); assert.equal(c1.fx.duotone, 1); assert.deepEqual(c1.fxNames, ["Duotono rosa/cian"]);
+    assert.equal(c1.kind, "fx"); assert.equal(c1.fx.duotone, 1); assert.deepEqual(c1.fxNames, ["Duotono rosa/cian"]);
     await page.locator(`#layerbar .lbcell[data-sid="${sid}"][data-col="1"] .fxb`).waitFor();
     // Al botón de la columna: a todas las casillas llenas de esa columna (y se suma a lo que ya tenían).
     await page.evaluate((sid) => { const a = window.__lumamap; a.edit(() => { a.S.project.settings.deck.cells[sid][1].fx.kaleido = 4; }); a.renderLayerbar(); }, sid);
     await drag(page.locator('#layerbar .lbcolbtn[data-col="1"]'));
     const c2 = await page.evaluate((sid) => window.__lumamap.S.project.settings.deck.cells[sid][1], sid);
     assert.equal(c2.fx.kaleido, 4); assert.equal(c2.fx.duotone, 1);
-    // Al lanzarla, el clip entra con sus efectos.
+    // Al lanzarla, sus efectos se suman a lo que suena (el contenido no cambia).
     await page.evaluate((sid) => { const a = window.__lumamap; a.S.project.settings.deck.fade = 0; a.actions.deckLaunch(sid, 1); }, sid);
-    assert.deepEqual(await page.evaluate(() => { const f = window.__lumamap.lookSel().fx; return [f.duotone, f.kaleido]; }), [1, 4]);
+    assert.deepEqual(await page.evaluate(() => { const l = window.__lumamap.lookSel(); return [l.fx.duotone, l.fx.kaleido, l.source.type]; }), [1, 4, "color"]);
+    // Como en Resolume: «Alternar» (tocarla otra vez la quita), Solo, Ignorar columna y Velocidad.
+    const r = await page.evaluate((sid) => { const a = window.__lumamap, P = a.S.project, D = P.settings.deck;
+      D.trigger = "toggle"; a.actions.deckLaunch(sid, 1); const off = [a.lookSel().fx.duotone, a.lookSel().fx.kaleido];
+      D.cells[sid][0] = { kind: "color", name: "Azul", color: "#0000ff" };
+      a.actions.deckLaunch(sid, 0); const blue = a.lookSel().source.color;
+      a.actions.deckLaunch(sid, 0); const ejected = a.lookSel().source.type;
+      a.actions.setNoCol(sid, true); a.actions.deckLaunchCol(0); const kept = a.lookSel().source.type;
+      a.actions.setNoCol(sid, false); a.actions.deckLaunchCol(0); const col = a.lookSel().source.color;
+      a.actions.toggleSolo(sid); const solo = P.solo;
+      a.actions.setSpeed(0.5);
+      const back = (() => { const C = JSON.parse(JSON.stringify(P)); return C; })();
+      return { off, blue, ejected, kept, col, solo, speed: P.settings.speed, back };
+    }, sid);
+    assert.deepEqual(r.off, [0, 0]); assert.equal(r.blue, "#0000ff"); assert.equal(r.ejected, "none"); assert.equal(r.kept, "none"); assert.equal(r.col, "#0000ff");
+    assert.equal(r.solo, sid); assert.equal(r.speed, 0.5);
+    assert.equal(await page.locator(`#layerbar .lbrow[data-surface="${sid}"] .lbsolo.on`).count(), 1);
+    // Solo y la mesa no se guardan raros: al abrirlo, sin Solo y con la velocidad y «Al tocar».
+    const norm = await page.evaluate(async (P) => { const M = await import("./js/model.js"); const n = M.normalizeProject(P); return [n.solo, n.settings.speed, n.settings.deck.trigger]; }, r.back);
+    assert.deepEqual(norm, [undefined, 0.5, "toggle"]);
+    // Mezclas nuevas en las capas.
+    assert.ok(await page.evaluate(async () => { const M = await import("./js/model.js"); return ["lighten", "subtract"].every(b => M.BLEND_MODES.some(x => x[0] === b)); }));
+    // Favoritos: ♡ lo guarda y aparece la pestaña «♥ Favoritos».
+    await page.waitForTimeout(400);   // (justo después de soltar un arrastre, el clic siguiente no cuenta)
+    await page.locator(".fxlib .fxitem", { hasText: "Duotono rosa/cian" }).first().locator(".fxfav").click();
+    await page.locator("#panelBody .chip", { hasText: /^♥ Favoritos · \d+$/ }).click();
+    assert.ok(await page.locator(".fxlib .fxitem", { hasText: "Duotono rosa/cian" }).count());
+    await page.locator(".fxlib .fxitem", { hasText: "Duotono rosa/cian" }).first().locator(".fxfav").click();
   } finally {
-    await page.evaluate((sid) => { const a = window.__lumamap, P = a.S.project; delete P.settings.deck.cells[sid]; P.settings.deck.fade = 0.5;
+    await page.evaluate((sid) => { const a = window.__lumamap, P = a.S.project; delete P.settings.deck.cells[sid]; P.settings.deck.fade = 0.5; P.settings.deck.trigger = "normal"; P.settings.speed = 1; delete P.solo;
       P.surfaces = P.surfaces.filter(s => s.id !== sid); a.select(P.surfaces[0]?.id || null); a.changed({ panel: true }); a.openTab(null); }, sid);
   }
 });

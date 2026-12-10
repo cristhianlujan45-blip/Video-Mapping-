@@ -559,6 +559,15 @@ await test("capas de dentro: se limpian al abrir (máximo 8, mezcla válida, tra
   // Las casillas guardan los efectos arrastrados (también las de shader) y sus nombres.
   const cc = cleanClip({ kind: "shader", shaderId: "x", fx: { kaleido: 6 }, fxNames: ["Caleido", 7] });
   assert.deepEqual([cc.fx, cc.fxNames], [{ kaleido: 6 }, ["Caleido", "7"]]);
+  // Casillas de solo efecto y «Al tocar» (Normal / Alternar / Piano), como en Resolume.
+  assert.deepEqual(cleanClip({ kind: "fx", name: "Caleido", fx: { kaleido: 6 } }), { kind: "fx", name: "Caleido", fx: { kaleido: 6 } });
+  assert.equal(normalizeDeck({ trigger: "piano" }).trigger, "piano");
+  assert.equal(normalizeDeck({ trigger: "raro" }).trigger, "normal");
+  // Velocidad global (0…4) y «Solo» que no se guarda.
+  const ps = M.createProject("v"); ps.settings.speed = 9; ps.solo = "x";
+  const pn = M.normalizeProject(JSON.parse(JSON.stringify(ps)));
+  assert.equal(pn.settings.speed, 4); assert.equal(pn.solo, undefined);
+  assert.equal(M.normalizeProject(JSON.parse(JSON.stringify(M.createProject("w")))).settings.speed, 1);
   assert.equal(normalizeDeck({ fade: 99 }).fade, 8);
   assert.equal(normalizeDeck({}).fade, 0.5);
 });

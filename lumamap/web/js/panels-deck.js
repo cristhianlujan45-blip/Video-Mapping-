@@ -11,9 +11,11 @@ import { clipOfAnim, clipOfMedia } from "./panels-vj.js";
 const COLORS = ["#ffffff", "#ff0040", "#ff8a00", "#ffe600", "#39ff6a", "#00e5ff", "#2d6bff", "#b44dff", "#ff2d95", "#000000"];
 
 /** Miniatura de un clip: imagen (o función perezosa) o color. */
+/** Fondo de una casilla de solo efecto. */
+export const FX_CELL_BG = "linear-gradient(135deg, var(--acc), var(--acc2))";
 export function clipThumb(app, c) {
   if (c.kind === "media") return app.S.project.media.find(m => m.id === c.mediaId)?.thumb || "";
-  if (c.kind === "color") return null;
+  if (c.kind === "color" || c.kind === "fx") return null;
   const lib = ANIM_LIBRARY.find(a => a.id === c.id);
   return () => animThumb(lib || { id: c.id || c.shaderId || c.gen, gen: c.gen, color: c.color, color2: c.color2, speed: c.speed, scale: c.scale, fx: c.fx, shader: c.shaderId });
 }
@@ -38,7 +40,7 @@ export async function openDeck(app, pick = null) {
     const el = h("button", { class: `dcell ${c ? "full" : "empty"} ${picked ? "picked" : ""}`, "data-sid": s.id, "data-col": col, title: c ? `${c.name} · mantén pulsado para cambiarlo` : "Vacía: tócala para elegir un clip" });
     if (c) {
       const th = clipThumb(app, c);
-      if (th === null) el.style.background = c.color;
+      if (th === null) el.style.background = c.kind === "fx" ? FX_CELL_BG : c.color;
       else { const img = h("img", { alt: "" }); if (typeof th === "function") lazyThumb(img, th); else if (th) img.src = th; el.append(img); }
       el.append(h("span", { class: "nm" }, c.name));
     } else el.append(h("span", { class: "plus" }, "+"));

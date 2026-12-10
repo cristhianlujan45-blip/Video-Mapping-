@@ -1536,7 +1536,7 @@ export class Renderer {
     hue += (fx.hueCycle || 0) * o.time * 0.1;                     // tono que gira solo
     let shakeX = 0, shakeY = 0;                                  // temblor (más fuerte en cada golpe)
     if (fx.shake) { const k = fx.shake * (0.004 + (lv.beat || 0) * 0.02); shakeX = Math.sin(o.time * 61.3) * k; shakeY = Math.cos(o.time * 47.9) * k; }
-    let gtime = o.time * (src.speed ?? 1);
+    let gtime = (o.atime ?? o.time) * (src.speed ?? 1);
     if (look.audio?.enabled) {
       const a = (lv[look.audio.band] ?? 0) * (look.audio.amount ?? 1);
       switch (look.audio.target) {
@@ -1671,16 +1671,22 @@ export class Renderer {
       gl.uniform1f(L.u_maskFeather, m.feather || 0.0005);
     } else gl.uniform1i(L.u_maskN, 0);
 
+    // Modos de mezcla (como los de Resolume). «Lo más claro» y «Restar» cambian la ecuación: se deja como estaba al acabar.
+    let eq = gl.FUNC_ADD;
     switch (look.blend) {
       case "add": gl.blendFunc(gl.ONE, gl.ONE); break;
       case "screen": gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); break;
       case "multiply": gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA); break;
+      case "lighten": eq = gl.MAX; gl.blendFunc(gl.ONE, gl.ONE); break;
+      case "subtract": eq = gl.FUNC_REVERSE_SUBTRACT; gl.blendFunc(gl.ONE, gl.ONE); break;
       default: gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
+    if (eq !== gl.FUNC_ADD) gl.blendEquationSeparate(eq, gl.FUNC_ADD);
     const data = this.mesh(s, o.view, cw, ch);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
     gl.drawArrays(gl.TRIANGLES, 0, data.length / 5);
+    if (eq !== gl.FUNC_ADD) gl.blendEquation(gl.FUNC_ADD);
   }
 
   forgetSurface(id) {
