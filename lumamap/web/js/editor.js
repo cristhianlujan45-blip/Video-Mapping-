@@ -2076,7 +2076,7 @@ function hostFrame() {
   if (hostCache) return hostCache;
   const now = performance.now();
   hostCache = {
-    project: S.renderProject || S.project, time: S.clock, levels: S.levels,
+    project: S.renderProject || S.project, time: S.clock, atime: S.atime, levels: S.levels,
     layers: currentLayers(S.renderProject || S.project, now),
     state: {
       playing: S.playing, master: S.renderMaster ?? S.master, blackout: S.blackout, pattern: S.pattern, guides: S.guides,
@@ -2523,9 +2523,21 @@ function offscreenRenderer(preserve, height = 0) {
   const r = new Renderer(canvas, { preserve });
   return { canvas, r, comp: new Compositor(r, pool), view: { sx: canvas.width / P.width, sy: canvas.height / P.height, tx: 0, ty: 0 } };
 }
+/**
+ * Qué pantalla sacan la grabación, la salida por red, Spout y las capturas: la que se edita (P1, P2…);
+ * en «Todas», P1 si el proyecto reparte por pantallas (antes salía P1 y P2 encimadas) y si no, todo.
+ */
+function offScreen() { return S.viewScreen || (S.project.surfaces.some(s => (s.screen || 0) >= 2) ? 1 : 0); }
 function renderOff(o, now) {
-  o.comp.frame(S.project, { layers: sceneLayers(S.project, S.tr, now), time: S.clock, levels: S.levels, view: o.view, master: S.master, blackout: S.blackout, clear: [0, 0, 0, 1], live: S.live });
+  // Lo mismo que el proyector: con lo que mueven MIDI, OSC y «Animar al ritmo» (antes no salía),
+  // y con el brillo, el encendido y el efecto de color de su pantalla.
+  const fresh = S.renderProject && S.renderProject.surfaces === S.project.surfaces;   // (no uno de antes de abrir otro proyecto)
+  const P = fresh ? S.renderProject : S.project, master = fresh ? S.renderMaster ?? S.master : S.master, screen = offScreen();
+  const sc = screen ? P.settings.screens?.[screen] : null;
+  o.comp.frame(P, { layers: sceneLayers(P, S.tr, now), time: S.clock, atime: S.atime, levels: S.levels, view: o.view, screen,
+    master: master * (sc?.master ?? 1), blackout: S.blackout || (sc ? sc.on === false : false), clear: [0, 0, 0, 1], live: S.live });
 }
+app.offScreen = offScreen;
 
 /** La proyección como imagen (PNG, data URL) de `height` píxeles de alto: para el agente (MCP). */
 app.grabOutput = (height = 360) => {
@@ -4096,13 +4108,15 @@ function tick(now) {
   const RP = applyModList(S.project, S.master, S.mods);
   S.renderProject = RP.project; S.renderMaster = RP.master;
   const layers = currentLayers(RP.project, now);
+  // Reloj de animación (con «Velocidad»): uno solo, del editor, para la vista previa, las salidas, la red y las grabaciones.
+  S.atime = comp.animTime(RP.project, S.clock);
   // 3D: contenido de las caras, proyectores (para las salidas) y visor.
-  if (app.stage3d) { try { app.stage3d.tick({ project: RP.project, layers, time: S.clock, levels: S.levels, master: RP.master }); } catch (e) { console.error("3D", e); } }
+  if (app.stage3d) { try { app.stage3d.tick({ project: RP.project, layers, time: S.clock, atime: S.atime, levels: S.levels, master: RP.master }); } catch (e) { console.error("3D", e); } }
   hostCache = null;
   // Editor oculto (minimizado): no se dibuja su vista previa, el resto sigue.
   if (S.previewSkip || document.hidden) comp.frameNo = (comp.frameNo || 0) + 1;
   else comp.frame(RP.project, {
-    layers, time: S.clock, levels: S.levels, view: glView, screen: S.viewScreen || 0,
+    layers, time: S.clock, atime: S.atime, levels: S.levels, view: glView, screen: S.viewScreen || 0,
     master: RP.master * (S.viewScreen ? RP.project.settings.screens[S.viewScreen].master : 1),
     blackout: S.blackout || (S.viewScreen ? !S.project.settings.screens[S.viewScreen].on : false), clear: S.projecting ? [0, 0, 0, 1] : [0, 0, 0, 0],
     live: S.live, compare: compareNow(),

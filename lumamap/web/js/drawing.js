@@ -72,7 +72,7 @@ export function renderStrokes(ctx, strokes, W, H, t = 0, live = null, beat = 0) 
   ctx.lineJoin = "round";
   const list = live ? strokes.concat([live]) : strokes;
   list.forEach((s, idx) => {
-    if (s.tool === "eraser") return;
+    if (!s || !Array.isArray(s.pts) || s.tool === "eraser") return;   // un trazo dañado (archivo viejo o roto) no tumba el dibujo
     const anim = s.anim || "none";
     let color = s.color || "#ffffff";
     let alpha = 1, wMul = 1, n;

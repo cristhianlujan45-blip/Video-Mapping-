@@ -10,7 +10,7 @@ import { surfaceAspect } from "./math.js";
 import { ShaderCache, spectrumFromLevels, liveFrom } from "./isf.js";
 import { getShader, onPluginsChange } from "./plugins.js";
 import { FFGLCache } from "./ffgl.js";
-import { DEFAULT_FX, groupAlpha } from "./model.js";
+import { DEFAULT_FX, groupAlpha, screenLook } from "./model.js";
 import { guardCap } from "./gpuguard.js";
 /** La cámara de una superficie no se pudo abrir (permiso denegado, no está, ocupada): se dice una vez por cámara
  *  (solo en el editor, que tiene dónde avisar; la ventana de salida no muestra avisos). */
@@ -223,12 +223,14 @@ export class Compositor {
    * o = { layers:[{scene, alpha}], time, levels, view, live, master, clear, solo, screen }
    */
   frame(project, o) {
-    o = { ...o, atime: this.animTime(project, o.time) };
+    o = { ...o, atime: o.atime ?? this.animTime(project, o.time) };   // (el editor manda su reloj: todas las salidas en la misma fase)
     // (sameFrame: otra casilla del mismo fotograma, en el mosaico: los videos no se vuelven a subir)
     if (!this.shared && !o.sameFrame) this.frameNo = (this.frameNo || 0) + 1;   // las salidas compartidas siguen el fotograma del editor
     this.project = project;
     this.r.begin(o.clear || [0, 0, 0, 1]);
     if (o.blackout) return;
+    // Efecto de color de la pantalla que se dibuja (P1, P2…): dentro del dibujo, igual en todas las salidas.
+    const sfx = o.screen ? project.settings.screens?.[o.screen]?.fx : null;
     for (const s of project.surfaces) {
       if (s.hidden) continue;
       const solo = o.solo || project.solo;   // «S» de una capa: solo se ve esa (también en la salida)
@@ -241,7 +243,7 @@ export class Compositor {
       const ga = groupAlpha(project, s);   // fader del grupo (como en Resolume)
       if (ga <= 0) continue;
       for (const { scene, alpha: a0, tr } of o.layers) {
-        const look = scene.looks[s.id], alpha = a0 * ga;
+        const look = sfx && sfx !== "none" ? screenLook(scene.looks[s.id], sfx, o.time) : scene.looks[s.id], alpha = a0 * ga;
         if (!look || look.hidden || alpha <= 0) continue;
         // Mezcla en vivo: «siguiente» (B) se funde encima de lo actual (A).
         const m = look.next ? mixOf(look, o.time) : 0;
@@ -296,7 +298,7 @@ Compositor.prototype.drawFaces = function (project, o, tiles) {
       const look = scene.looks[f.id];
       if (!look || look.hidden || alpha <= 0) continue;
       const m = look.next ? mixOf(look, o.time) : 0;
-      const opts = { view, time: o.time, atime: this.animTime(project, o.time), levels: o.levels, master: o.master, react: project.settings.react, tr, frameRect: [t.x, H - t.y - t.h, t.w, t.h] };
+      const opts = { view, time: o.time, atime: o.atime ?? this.animTime(project, o.time), levels: o.levels, master: o.master, react: project.settings.react, tr, frameRect: [t.x, H - t.y - t.h, t.w, t.h] };
       if (m < 0.999) this.r.drawSurface(f, look, { ...opts, alpha, tex: this.textureFor(scene, f, look, o) });
       if (m > 0.001) { const b = deckB(look); this.r.drawSurface(f, b, { ...opts, alpha: alpha * m, tex: this.textureFor(scene, f, b, o, ":B") }); }
     }

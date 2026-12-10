@@ -1040,6 +1040,35 @@ export function screenFilter(fx, t = 0) {
   }
 }
 
+/**
+ * El efecto de color de una pantalla (blanco y negro, invertir…) dentro del dibujo: así sale igual en
+ * la ventana del proyector, en el mosaico (un HDMI con varias pantallas), en la vista del editor, en la
+ * salida por red, en Spout y en las grabaciones (antes era un filtro de la ventana y solo salía en ella).
+ */
+export function screenFxPatch(fx, sfx, t = 0) {
+  if (!fx || !sfx || sfx === "none") return fx;
+  const f = { ...fx };
+  switch (sfx) {
+    case "bw": f.saturation = 0; break;
+    case "invert": f.invert = !f.invert; break;
+    case "sepia": f.sepia = 1; break;
+    case "vivid": f.saturation = (f.saturation ?? 1) * 2.2; f.contrast = (f.contrast ?? 1) * 1.1; break;
+    case "hue": f.hue = ((f.hue || 0) + t / 6) % 1; break;
+    case "blur": f.blur = Math.max(f.blur || 0, 0.35); break;
+    case "dark": f.brightness = (f.brightness ?? 1) * 0.45; break;
+    case "contrast": f.contrast = (f.contrast ?? 1) * 1.8; break;
+    default: return fx;
+  }
+  return f;
+}
+/** Un «look» con el efecto de su pantalla aplicado (también a lo que entra y a sus capas de dentro). */
+export function screenLook(look, sfx, t = 0) {
+  if (!look || !sfx || sfx === "none") return look;
+  return { ...look, fx: screenFxPatch(look.fx, sfx, t),
+    next: look.next ? { ...look.next, fx: look.next.fx ? screenFxPatch(look.next.fx, sfx, t) : null } : look.next,
+    stack: look.stack?.length ? look.stack.map(L => ({ ...L, fx: screenFxPatch(L.fx || look.fx, sfx, t) })) : look.stack };
+}
+
 /** Umbral de disparo de un sensor según su sensibilidad (más sensible = basta menos movimiento). */
 export const sensorThreshold = (r) => 0.04 + (1 - (r.sens ?? 0.5)) * 0.5;
 

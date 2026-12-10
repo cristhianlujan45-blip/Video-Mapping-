@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Sobreponer y efectos|Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Proyección por pantalla|Sobreponer y efectos|Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -3535,6 +3535,45 @@ await test("Sobreponer y efectos a la mesa: una animación encima deja ver lo de
   } finally {
     await page.evaluate((sid) => { const a = window.__lumamap, P = a.S.project; delete P.settings.deck.cells[sid]; P.settings.deck.fade = 0.5; P.settings.deck.trigger = "normal"; P.settings.speed = 1; delete P.solo;
       P.surfaces = P.surfaces.filter(s => s.id !== sid); a.select(P.surfaces[0]?.id || null); a.changed({ panel: true }); a.openTab(null); }, sid);
+  }
+});
+await test("Proyección por pantalla: efecto de pantalla, captura sin mezclar pantallas, dibujos dañados y un solo reloj", async () => {
+  await page.bringToFront();
+  const sid = await page.evaluate(() => { const a = window.__lumamap, P = a.S.project; for (let i = 0; i < 3; i++) document.getElementById("modal")?._close?.(null);
+    window.__projHidden = P.surfaces.filter(x => !x.hidden).map(x => x.id);
+    for (const x of P.surfaces) x.hidden = true;
+    a.actions.addShape("rect", { big: true }); a.actions.setSource({ type: "color", color: "#ffffff" }); a.actions.setScreen(a.S.sel, 0); a.changed(); return a.S.sel; });
+  // Color del centro de la captura (la misma imagen que la red, Spout y las grabaciones).
+  const center = () => page.evaluate(async () => { const img = new Image(); img.src = window.__lumamap.grabOutput(90); await img.decode();
+    const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }), g = c.getContext("2d"); g.drawImage(img, 0, 0);
+    return [...g.getImageData(img.width >> 1, img.height >> 1, 1, 1).data].slice(0, 3); });
+  try {
+    await page.evaluate(() => { const a = window.__lumamap; a.S.viewScreen = 1; a.S.project.settings.screens[1].fx = "none"; a.changed(); });
+    await page.waitForTimeout(200);
+    const white = await center();
+    assert.ok(white.every(v => v > 200), "blanco sin efecto " + white);
+    // El efecto de color de P1 va dentro del dibujo: también sale en la captura, la red y el mosaico.
+    await page.evaluate(() => { const a = window.__lumamap; a.S.project.settings.screens[1].fx = "invert"; a.changed(); });
+    await page.waitForTimeout(200);
+    const inv = await center();
+    assert.ok(inv.every(v => v < 50), "P1 invertida en la captura " + inv);
+    // Lo que va solo a P2 no se mezcla en la captura de P1.
+    await page.evaluate((id) => { const a = window.__lumamap; a.S.project.settings.screens[1].fx = "none"; a.S.viewScreen = 0; a.actions.setScreen(id, 2); a.changed(); }, sid);
+    await page.waitForTimeout(200);
+    const other = await center();
+    assert.ok(other.every(v => v < 50), "lo de P2 no sale en la captura de P1 " + other);
+    // Un dibujo dañado (archivo viejo o roto) no tumba el dibujo.
+    const ok = await page.evaluate(async () => { const D = await import("./js/drawing.js"); const c = document.createElement("canvas").getContext("2d");
+      D.renderStrokes(c, [null, { tool: "pen" }, { tool: "pen", pts: "x" }, { tool: "pen", color: "#fff", size: 4, pts: [{ x: 0.1, y: 0.1 }, { x: 0.5, y: 0.5 }] }], 64, 64, 1); return true; });
+    assert.ok(ok);
+    // Un solo reloj de animación (con «Velocidad»): las ventanas de salida usan el del editor.
+    const clk = await page.evaluate(async () => { const a = window.__lumamap; a.actions.setSpeed(2); await new Promise(r => setTimeout(r, 300));
+      const H = window.__lumaHost.frame(); return [typeof a.S.atime, H.atime === a.S.atime]; });
+    assert.deepEqual(clk, ["number", true]);
+  } finally {
+    await page.evaluate((sid) => { const a = window.__lumamap, P = a.S.project; P.settings.speed = 1; a.S.viewScreen = 0; P.settings.screens[1].fx = "none";
+      P.surfaces = P.surfaces.filter(s => s.id !== sid); for (const x of P.surfaces) x.hidden = !window.__projHidden.includes(x.id);
+      a.select(P.surfaces[0]?.id || null); a.changed({ panel: true }); }, sid);
   }
 });
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));

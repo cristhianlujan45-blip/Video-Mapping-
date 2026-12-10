@@ -18,6 +18,10 @@ cualquier navegador moderno.
 4. **Proyectar** → pantalla externa (HDMI/USB-C), ventana de salida o pantalla
    completa en el mismo dispositivo (para modo espejo o Chromecast).
 
+## Lo que sale en cada pantalla
+
+Auditado caso por caso (animaciones, efectos, estilos analógicos, fotos, textos, capas y mezclas, grupos, clips de la mesa, Solo, máscaras, 3D, dibujos, shaders ISF, P2 y mosaico): la ventana de cada pantalla dibuja lo mismo que el editor con esa pantalla elegida. El efecto de color por pantalla va dentro del dibujo (vista previa, mosaico, red, Spout y grabaciones), la captura no mezcla pantallas y todas las ventanas comparten el reloj de animación (también con «Velocidad»).
+
 ## LumaMap frente a Resolume
 
 Comparado función por función con Resolume Arena 7. Lo que faltaba se ha añadido pensado para que sea fácil (un toque, sin menús escondidos):

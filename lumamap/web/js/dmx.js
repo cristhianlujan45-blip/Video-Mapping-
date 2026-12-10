@@ -133,7 +133,7 @@ class Sampler {
     const gl = this.gl, P = f.project;
     this.r.resize(sw, sh);
     this.comp.frame(P, {
-      layers: f.layers, time: f.time, levels: f.levels, view: { sx: sw / P.width, sy: sh / P.height, tx: 0, ty: 0 },
+      layers: f.layers, time: f.time, atime: f.atime, levels: f.levels, view: { sx: sw / P.width, sy: sh / P.height, tx: 0, ty: 0 },
       master: f.master * (P.settings.screens?.[screen]?.master ?? 1), blackout: false, clear: [0, 0, 0, 1], screen,
     });
     let t = this.srcTex.get(screen);

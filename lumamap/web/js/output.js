@@ -7,7 +7,7 @@ import { Compositor, sceneLayers } from "./compose.js";
 import { MediaPool } from "./sources.js";
 import { Link } from "./link.js";
 import { drawPattern, drawGuides, applyOutputCSS, drawSoftEdge } from "./overlay.js";
-import { normalizeProject, usedMediaIds, screenFilter, defaultScreen, mosaicGrid, mosaicTiles } from "./model.js";
+import { normalizeProject, usedMediaIds, defaultScreen, mosaicGrid, mosaicTiles } from "./model.js";
 import { applyModList } from "./params.js";
 import { recordLoss, readGuard, LOOP_LOSSES } from "./gpuguard.js";
 
@@ -182,8 +182,8 @@ function tick() {
   const scOf = (n) => RP.project.settings.screens?.[n] || defaultScreen();
   const offOf = (c) => c.strobe > 0 && Math.floor(now / 1000 * c.strobe * 2) % 2 === 1;
   const sc = scOf(SCREEN), g = grid();
-  // (en mosaico, el efecto de color de cada pantalla no se puede: es un filtro de toda la ventana)
-  applyOutputCSS([glCanvas], oc, g ? "" : screenFilter(sc.fx, now / 1000));
+  // (el efecto de color de cada pantalla va dentro del dibujo: también en el mosaico, la red y Spout)
+  applyOutputCSS([glCanvas], oc);
   applyOutputCSS([ov], oc);
   const W = project.width, H = project.height;
   if (tr && now - tr.start > tr.dur) tr = null;
@@ -197,7 +197,7 @@ function tick() {
     const c = scOf(t.screen), k = Math.min(t.w / W, t.h / H);
     if (g) gl.scissor(t.x, chh - t.y - t.h, t.w, t.h);
     comp.frame(RP.project, {
-      layers, time, levels, view: { sx: k, sy: k, tx: t.x + (t.w - W * k) / 2, ty: t.y + (t.h - H * k) / 2 },
+      layers, time, atime: hostFrame ? hostFrame.atime : undefined, levels, view: { sx: k, sy: k, tx: t.x + (t.w - W * k) / 2, ty: t.y + (t.h - H * k) / 2 },
       master: RP.master * (c.master ?? 1), blackout: st.blackout || !!st.pattern || !c.on || offOf(c), clear: [0, 0, 0, 1], live: st.live || null, screen: t.screen, sameFrame: i > 0,
     });
   });
