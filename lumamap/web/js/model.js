@@ -1239,12 +1239,38 @@ export const TEMPLATES = {
 /* ---------------- Validación y migración ---------------- */
 
 /** Valida y repara un proyecto importado. Acepta el formato v1 de LumaMap. */
+/**
+ * Mezcla lo guardado sobre los valores por defecto respetando el tipo de cada ajuste: un número que llega
+ * como texto, nulo u objeto (archivo dañado) vuelve al valor por defecto en vez de romper los paneles.
+ */
+export function typedMerge(base, v) {
+  const out = { ...base };
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [k, x] of Object.entries(v)) {
+    const d = base[k];
+    if (typeof d === "number") { const n = typeof x === "boolean" ? NaN : +x; out[k] = x !== null && x !== "" && Number.isFinite(n) ? n : d; }
+    else if (typeof d === "boolean") out[k] = typeof x === "boolean" ? x : x === 1 || x === 0 ? !!x : d;
+    else if (typeof d === "string") out[k] = typeof x === "string" ? x : typeof x === "number" ? String(x) : d;
+    else out[k] = x;
+  }
+  return out;
+}
+/** Un punto {x, y} con números de verdad (o null si no se puede). */
+function fixPoint(q) {
+  if (!q || typeof q !== "object") return null;
+  const x = +q.x, y = +q.y;
+  return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) < 1e7 && Math.abs(y) < 1e7 ? { x, y } : null;
+}
 export function normalizeProject(json) {
   if (!json || typeof json !== "object") throw new Error("El archivo no es un proyecto válido");
   if (json.version === 1) json = migrateV1(json);
   if (json.version !== VERSION) throw new Error("Versión de proyecto no soportada: " + json.version);
   if (!Array.isArray(json.surfaces) || !Array.isArray(json.scenes))
     throw new Error("El proyecto no contiene superficies o escenas");
+  // Un archivo con una superficie o escena dañada se abre igual: se deja fuera solo lo roto.
+  json.surfaces = json.surfaces.filter(s => s && typeof s === "object" && !Array.isArray(s) && s.id != null && Array.isArray(s.points));
+  json.scenes = json.scenes.filter(sc => sc && typeof sc === "object" && !Array.isArray(sc));
+  json.scenes.forEach((sc, i) => { if (sc.id == null) sc.id = "scene-" + i; });
   json.width = json.width || 1920; json.height = json.height || 1080;
   json.media = Array.isArray(json.media) ? json.media : [];
   const st = json.settings || {};
@@ -1278,20 +1304,32 @@ export function normalizeProject(json) {
   if (!json.scenes.length) json.scenes.push(createScene());
   if (!json.scenes.some(s => s.id === json.sceneId)) json.sceneId = json.scenes[0].id;
   for (const s of json.surfaces) {
-    s.mask = { enabled: false, invert: false, feather: 0.01, points: [], ...(s.mask || {}) };
+    s.mask = { enabled: false, invert: false, feather: 0.01, points: [], ...(s.mask && typeof s.mask === "object" ? s.mask : {}) };
+    s.mask.points = Array.isArray(s.mask.points) ? s.mask.points.map(fixPoint).filter(Boolean) : [];
+    if (s.type !== "quad" && s.type !== "poly") s.type = s.cols != null || s.rows != null ? "quad" : "poly";   // tipo perdido: se deduce
     if (s.type === "quad") repairQuad(s, json.width, json.height);
+    else {
+      // Un punto roto (archivo viejo o dañado) rompería el dibujo en cada fotograma: va al centro de los buenos.
+      const good = s.points.map(fixPoint).filter(Boolean);
+      if (good.length) {
+        const c = { x: good.reduce((a, q) => a + q.x, 0) / good.length, y: good.reduce((a, q) => a + q.y, 0) / good.length };
+        s.points = s.points.map(q => ({ ...(q && typeof q === "object" ? q : {}), ...(fixPoint(q) || c) }));
+      } else s.points = null;
+    }
   }
+  json.surfaces = json.surfaces.filter(s => s.points);
   for (const sc of json.scenes) {
-    sc.looks = sc.looks || {};
+    sc.looks = sc.looks && typeof sc.looks === "object" && !Array.isArray(sc.looks) ? sc.looks : {};
+    for (const id of Object.keys(sc.looks)) if (!sc.looks[id] || typeof sc.looks[id] !== "object") delete sc.looks[id];
     sc.duration = sc.duration || 0;
     sc.transition = sc.transition || "fade";
     for (const id of Object.keys(sc.looks)) {
       const l = sc.looks[id];
       const base = createLook();
-      sc.looks[id] = { ...base, ...l, source: { ...base.source, ...(l.source || {}) },
-        fx: { ...base.fx, ...(l.fx || {}) }, audio: { ...base.audio, ...(l.audio || {}) }, play: normalizePlay(l.play) };
+      sc.looks[id] = { ...typedMerge(base, l), source: typedMerge(base.source, l.source),
+        fx: typedMerge(base.fx, l.fx), audio: typedMerge(base.audio, l.audio), play: normalizePlay(l.play) };
       const n = sc.looks[id].next;
-      sc.looks[id].next = n && n.source ? { source: { ...base.source, ...n.source }, fx: n.fx ? { ...base.fx, ...n.fx } : null, fit: n.fit || null } : null;
+      sc.looks[id].next = n && typeof n === "object" && n.source && typeof n.source === "object" ? { source: typedMerge(base.source, n.source), fx: n.fx ? typedMerge(base.fx, n.fx) : null, fit: typeof n.fit === "string" ? n.fit : null } : null;
       sc.looks[id].stack = normalizeStack(l.stack, base);
     }
   }
@@ -1322,11 +1360,11 @@ export function createStackLayer(source = {}, name = "Capa") {
 }
 function normalizeStack(stack, base) {
   if (!Array.isArray(stack)) return [];
-  return stack.filter(x => x && x.source).slice(0, STACK_MAX).map(x => ({
+  return stack.filter(x => x && typeof x === "object" && x.source && typeof x.source === "object").slice(0, STACK_MAX).map(x => ({
     id: String(x.id || ("L" + Math.random().toString(36).slice(2, 9))), name: String(x.name || "Capa"),
-    source: { ...base.source, ...x.source }, fit: ["stretch", "cover", "contain"].includes(x.fit) ? x.fit : "stretch",
+    source: typedMerge(base.source, x.source), fit: ["stretch", "cover", "contain"].includes(x.fit) ? x.fit : "stretch",
     opacity: clamp01(x.opacity ?? 1), blend: BLEND_MODES.some(b => b[0] === x.blend) ? x.blend : "normal", hidden: !!x.hidden,
-    fx: x.fx ? { ...base.fx, ...x.fx } : null,
+    fx: x.fx ? typedMerge(base.fx, x.fx) : null,
   }));
 }
 /** Opacidad del grupo de una superficie (1 si no tiene grupo); 0 si el grupo está apagado. */
