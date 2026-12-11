@@ -1306,6 +1306,7 @@ export function normalizeProject(json) {
   for (const s of json.surfaces) {
     s.mask = { enabled: false, invert: false, feather: 0.01, points: [], ...(s.mask && typeof s.mask === "object" ? s.mask : {}) };
     s.mask.points = Array.isArray(s.mask.points) ? s.mask.points.map(fixPoint).filter(Boolean) : [];
+    { const n = Math.round(+s.screen); if (Number.isFinite(n) && n >= 1 && n <= MAX_SCREENS) s.screen = n; else delete s.screen; }   // pantalla P1…P16 («Todas» si no vale)
     if (s.type !== "quad" && s.type !== "poly") s.type = s.cols != null || s.rows != null ? "quad" : "poly";   // tipo perdido: se deduce
     if (s.type === "quad") repairQuad(s, json.width, json.height);
     else {

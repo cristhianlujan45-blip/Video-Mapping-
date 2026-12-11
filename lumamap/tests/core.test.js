@@ -646,4 +646,34 @@ await test("objetos 3D: 8 formas listas con sus caras dentro de la salida, en un
   assert.equal(p.groups[0].style, "solid"); assert.equal(p.groups[0].palette, "fuego");
 });
 
+test("abrir un proyecto dañado: se deja fuera solo lo roto y la proyección no se rompe", () => {
+  const P = M.createProject("Dañado");
+  M.addSurface(P, M.createQuad({ name: "Buena", corners: M.rectCorners(0, 0, 100, 100) }), { type: "gen", gen: "plasma" });
+  M.addSurface(P, M.createQuad({ name: "Rota", corners: M.rectCorners(0, 0, 100, 100) }), { type: "gen", gen: "plasma" });
+  const j = JSON.parse(JSON.stringify(P));
+  const [good, broken] = j.surfaces;
+  j.surfaces.push(null, 7, "x", { id: "sinpuntos" });                       // superficies que no lo son
+  broken.points[1] = null; delete broken.type; broken.screen = 1e9;           // punto roto, tipo perdido, pantalla absurda
+  j.surfaces.push({ id: "poli", type: "poly", points: [{ x: 0, y: 0 }, { x: "50", y: 0 }, null, { x: 0, y: 50 }] });
+  const look = j.scenes[0].looks[good.id];
+  look.fx.kaleido = "mucho"; look.fx.zoom = null; look.source.speed = {}; look.opacity = "x";
+  j.scenes[0].looks.basura = 5;
+  j.scenes.push(null, "x");
+  const n = M.normalizeProject(j);
+  assert.deepEqual(n.surfaces.map(s => s.id), [good.id, broken.id, "poli"]);
+  const b = n.surfaces[1];
+  assert.equal(b.type, "quad"); assert.equal(b.screen, undefined);
+  assert.ok(b.points.length === b.cols * b.rows && b.points.every(q => Number.isFinite(q.x) && Number.isFinite(q.y)));
+  const poli = n.surfaces[2];
+  assert.equal(poli.points.length, 4); assert.ok(poli.points.every(q => Number.isFinite(q.x) && Number.isFinite(q.y)));
+  assert.equal(poli.points[1].x, 50);
+  const L = n.scenes[0].looks[good.id], D = M.createLook();
+  assert.equal(L.fx.kaleido, D.fx.kaleido); assert.equal(L.fx.zoom, D.fx.zoom); assert.equal(L.source.speed, D.source.speed); assert.equal(L.opacity, D.opacity);
+  assert.equal(n.scenes[0].looks.basura, undefined);
+  assert.equal(n.scenes.length, 1);
+  // Los valores buenos se respetan.
+  assert.equal(M.typedMerge({ a: 1, b: "x", c: false }, { a: "2", b: 3, c: true, d: [1] }).a, 2);
+  assert.deepEqual(M.typedMerge({ a: 1, b: "x", c: false }, { a: "2", b: 3, c: true, d: [1] }), { a: 2, b: "3", c: true, d: [1] });
+});
+
 report();

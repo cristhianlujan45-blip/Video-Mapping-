@@ -7,7 +7,7 @@ import { h, btn, dialog, closeDialog, hint, toast } from "./ui.js";
 import { openExport } from "./panels-export.js";
 
 /** Cambia cuando hay novedades nuevas que enseñar. */
-export const NEWS_REV = "2026-12-10-b";
+export const NEWS_REV = "2026-12-11-a";
 const SEEN_KEY = "lumamap:newsSeen";
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 // ¿Ya se había usado LumaMap en este equipo? Se mira al cargar, antes de que la app guarde nada.
@@ -33,6 +33,7 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["🛟 Proyectos dañados se abren igual", "Si un archivo de proyecto viene roto (copiado a medias, de una versión vieja o editado a mano), LumaMap lo abre y deja fuera solo lo que está mal: repara puntos sueltos de las superficies, recupera el tipo de forma, pone en su sitio los ajustes con valores raros y limita las pantallas a P1–P16. Antes, una sola superficie rota podía dejar el proyector sin imagen.", null],
       ["📽 Cada pantalla, igual que en el editor", "Revisamos la proyección pantalla por pantalla: el efecto de color de una pantalla (blanco y negro, invertir…) ahora sale también en la vista previa, el mosaico, la salida por red, Spout y las grabaciones. La captura y la red ya no mezclan lo de P1 con lo de P2, y siguen lo que mueven el MIDI, OSC y LFO. Con «Velocidad» cambiada, todas las ventanas van en la misma fase. Un dibujo dañado ya no rompe la imagen.", () => app.openTab("output")],
       ["✨ Varios efectos a la vez", "En Efectos, cada efecto que tocas se SUMA a los que ya tiene (antes sustituía al anterior). Los puestos llevan ✓: tócalos otra vez para quitarlos. Si prefieres que cada uno quite los de antes, elige «Cambiar».", () => app.openTab("fx")],
       ["🧱 Sobreponer sin tapar", "Una animación que pones encima de otra (Capas de dentro) entra «Aclarando»: su fondo negro deja ver lo de abajo. Y los efectos de la superficie llegan también a sus capas.", () => app.openTab("content")],
