@@ -38,12 +38,15 @@ export function renderLayerbar(app) {
         ...TRIGGERS.map(([v, l]) => h("option", { value: v, selected: v === (D.trigger || "normal") }, l)))),
     outputBlock(app),
     h("span", { class: "grow" }),
+    btn({ label: app.mapMode ? "🎹 Listo" : "🎹 Asignar", kind: `small ${app.mapMode ? "primary" : ""}`, title: app.mapMode ? "Salir del modo asignar" : "Modo asignar: toca una casilla, una columna, un fader o el ojo de una capa y luego pulsa el botón, pad o fader de tu controlador (MIDI, mixer, mando o teclado)",
+      onClick: () => { app.mapMode = !app.mapMode; document.body.classList.toggle("mapmode", app.mapMode); renderLayerbar(app); if (app.mapMode) toast("Toca lo que quieras controlar y luego pulsa el botón de tu controlador"); } }),
     app.selIds?.().length > 1 ? btn({ label: "🔗 Agrupar seleccionadas", kind: "small primary", title: "Un solo fader para todas las seleccionadas", onClick: () => { A.groupSelected(); renderLayerbar(app); } }) : null,
     btn({ label: "⊞ Mesa completa", kind: "small", title: "Todas las columnas, autopiloto y al golpe", onClick: () => openDeck(app).then(() => renderLayerbar(app)) }));
   const colHead = h("div", { class: "lbrow lbcols" }, h("div", { class: "lbname" }, h("small", {}, "Lanzar columna →")),
     ...Array.from({ length: cols }, (_, c) => h("button", { class: `lbcolbtn ${app.deckState?.col === c ? "live" : ""}`, "data-col": c, title: `Lanzar la columna ${c + 1} en todas las capas a la vez · suelta aquí un efecto para ponérselo a toda la columna`, onclick: () => {
       const n = A.deckLaunchCol(c); if (!n) toast(`La columna ${c + 1} está vacía: toca una casilla vacía para poner algo`); paint(bar, app);
     } }, `▶ ${D.colNames?.[c] || c + 1}`)));
+  colHead.querySelectorAll(".lbcolbtn").forEach(b => mapTag(app, b, "deck/col/" + b.dataset.col));
   const list = h("div", { class: "lblist" }, colHead);
 
   const groups = P.groups || [];
@@ -61,6 +64,36 @@ export function renderLayerbar(app) {
   if (!rows.length) list.append(h("div", { class: "lbempty" }, "Aún no hay capas: ", btn({ label: "＋ Añadir una superficie", kind: "small primary", onClick: () => app.openTab("add") })));
   bar.append(head, list);
   paint(bar, app);
+  if (!bar._mapHook) {
+    bar._mapHook = true;
+    // Modo asignar: tocar un elemento no lo usa, sino que espera el control físico para asignárselo.
+    const grab = (e) => {
+      if (!app.mapMode) return;
+      const el = e.target.closest?.("[data-map]");
+      if (!el) return;
+      e.preventDefault(); e.stopPropagation();
+      if (e.type === "pointerdown" && e.button === 0) app.actions.learn(el.dataset.map)?.then?.(() => renderLayerbar(app));
+    };
+    for (const t of ["pointerdown", "click", "input", "change", "dblclick"]) bar.addEventListener(t, grab, true);
+  }
+}
+
+/** Lo que el controlador tiene asignado a un parámetro, en corto («CC 7», «Nota 36», «Tecla B»). */
+export function mapShort(m) {
+  const [k, n] = m.key.split(":");
+  const t = { cc: "CC " + n, note: "Nota " + n, pc: "PC " + n, pb: "Pitch", at: "AT", btn: "Botón " + n, axis: "Stick " + n }[k] || m.key;
+  return m.src === "key" ? "Tecla " + m.key : m.src === "osc" ? "OSC" : m.src === "dmx" ? "DMX " + m.key : t;
+}
+/** Marca un elemento como asignable (modo asignar) y le pone su etiqueta si ya tiene control. */
+function mapTag(app, el, id) {
+  el.dataset.map = id;
+  const maps = (app.S.project.settings.control?.mappings || []).filter(m => m.target === id && m.enabled !== false);
+  if (!maps.length) return el;
+  el.classList.add("mapped");
+  const label = maps.map(mapShort).join(" · ");
+  el.title = `${el.title ? el.title + " · " : ""}Controlador: ${label}`;
+  if (el.tagName !== "INPUT") el.append(h("span", { class: "mapb" }, label));
+  return el;
 }
 
 /** «Toda la salida» (como la composición de Resolume): fader general, apagón con fundido, estrobo y color para todas las pantallas. */
@@ -75,8 +108,8 @@ function outputBlock(app) {
     ...SCREEN_FX.map(([v, l]) => h("option", { value: v, selected: v === fxNow }, v === "none" ? "Color: normal" : l)));
   return h("div", { class: "lbout", title: "Toda la salida: afecta a todas las pantallas a la vez" },
     h("span", {}, "Toda la salida:"),
-    h("input", { type: "range", class: "lbfader", min: 0, max: 1, step: 0.01, value: S.master, title: "Brillo general", "data-out": "master", oninput: (e) => { S.master = +e.target.value; app.sendState?.(); } }),
-    btn({ label: S.blackout ? "☀ Encender" : S.blackFading ? "… Apagando" : "⬛ Apagón", kind: `small ${S.blackout ? "danger" : ""}`, title: "Baja a negro con el fundido de «Cómo entra el clip» (y vuelve)", onClick: () => A.fadeBlack() }),
+    mapTag(app, h("input", { type: "range", class: "lbfader", min: 0, max: 1, step: 0.01, value: S.master, title: "Brillo general", "data-out": "master", oninput: (e) => { S.master = +e.target.value; app.sendState?.(); } }), "global/master"),
+    mapTag(app, btn({ label: S.blackout ? "☀ Encender" : S.blackFading ? "… Apagando" : "⬛ Apagón", kind: `small ${S.blackout ? "danger" : ""}`, title: "Baja a negro con el fundido de «Cómo entra el clip» (y vuelve)", onClick: () => A.fadeBlack() }), "global/blackout"),
     strobe, fxSel,
     h("label", { class: "lbspeed", title: "Velocidad de todo lo que se mueve (animaciones y videos). Doble clic: normal." }, "Velocidad",
       h("input", { type: "range", class: "lbfader", min: 0, max: 2, step: 0.05, value: S.project.settings.speed ?? 1, "data-out": "speed",
@@ -102,11 +135,11 @@ function surfRow(app, s, cols, inGroup) {
   const nStack = look?.stack?.length || 0;
   const row = h("div", { class: `lbrow ${sel ? "on" : ""} ${s.hidden ? "dim" : ""} ${inGroup ? "ingroup" : ""}`, "data-surface": s.id });
   const name = h("div", { class: "lbname", onclick: (e) => { if (e.target.closest("button,input")) return; app.select(s.id); app.renderPanel(); } },
-    btn({ ic: s.hidden ? "eyeoff" : "eye", kind: "icon", title: s.hidden ? "Mostrar" : "Ocultar", onClick: () => A.toggleHide(s.id) }),
+    mapTag(app, btn({ ic: s.hidden ? "eyeoff" : "eye", kind: "icon", title: s.hidden ? "Mostrar" : "Ocultar", onClick: () => A.toggleHide(s.id) }), `surf/${s.id}/show`),
     h("button", { class: `lbsolo ${P.solo === s.id ? "on" : ""}`, title: P.solo === s.id ? "Solo puesto: toca para ver todas" : "Solo: ver solo esta capa (también en la salida)", "aria-pressed": P.solo === s.id ? "true" : "false", onclick: () => A.toggleSolo(s.id) }, "S"),
     sourceThumb(app, look?.source),
     h("span", { class: "lbtxt" }, h("b", {}, s.name), h("small", {}, sourceName(app, look?.source) + (nStack ? ` · +${nStack} capa${nStack > 1 ? "s" : ""} dentro` : "") + (s.noCol ? " · ignora columnas" : ""))),
-    h("input", { type: "range", class: "lbfader", min: 0, max: 1, step: 0.01, value: look?.opacity ?? 1, title: "Cuánto se ve esta capa (fader)", oninput: (e) => A.setLayerOpacity(s.id, +e.target.value) }));
+    mapTag(app, h("input", { type: "range", class: "lbfader", min: 0, max: 1, step: 0.01, value: look?.opacity ?? 1, title: "Cuánto se ve esta capa (fader)", oninput: (e) => A.setLayerOpacity(s.id, +e.target.value) }), `surf/${s.id}/opacity`));
   row.append(name);
   for (let c = 0; c < cols; c++) {
     const clip = D.cells[s.id]?.[c];
@@ -119,6 +152,7 @@ function surfRow(app, s, cols, inGroup) {
       if (clip.fxNames?.length) cell.append(h("span", { class: "badge fxb", title: "Efectos: " + clip.fxNames.join(", ") }, "✨" + clip.fxNames.length));
       else if (clip.saved || (clip.kind === "media" && (clip.fx || clip.play))) cell.append(h("span", { class: "badge", title: "Guarda sus efectos y cómo se reproduce" }, "📌"));
     } else cell.append(h("span", { class: "plus" }, "+"));
+    mapTag(app, cell, `deck/cell/${s.id}/${c}`);
     // «Piano»: suena mientras se mantiene pulsada (como el Trigger Style de Resolume).
     const piano = () => clip && D.trigger === "piano";
     cell.addEventListener("pointerdown", (e) => {

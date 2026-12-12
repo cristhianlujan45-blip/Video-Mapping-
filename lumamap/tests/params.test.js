@@ -2,7 +2,7 @@
 import { test, report } from "./harness.js";
 import assert from "node:assert/strict";
 import * as M from "../web/js/model.js";
-import { ParamEngine, describe, applyModList, catalog, relSteps } from "../web/js/params.js";
+import { ParamEngine, describe, applyModList, catalog, relSteps, classifyCC, sameDevice, LEARN_WINDOW } from "../web/js/params.js";
 import { MidiDriver } from "../web/js/midi.js";
 
 globalThis.performance ??= { now: () => Date.now() };
@@ -300,6 +300,114 @@ await test("mandos: mapa listo (A = GO, Y = apagón, RT = bajar brillo) solo par
   assert.ok(Math.abs(app.S.master - 0.25) < 1e-6, "RT a 3/4 → brillo 25 %");
   pads[1].buttons[7] = { pressed: false, value: 0 }; hub.poll();
   assert.equal(app.S.master, 1);
+});
+
+console.log("== Mapeo de botones de controladores y mixers ==");
+const learnCC = async (P, target, n, vals, extra = {}) => {
+  const w = P.learn(target);
+  for (const v of vals) P.input(cc(n, v, extra));
+  return w;
+};
+
+await test("CC 32-63 de un botón (solo/mute/rec) ya no se confunde con la mitad fina de un fader", async () => {
+  const got = [];
+  const d = new MidiDriver({ onInput: (e) => got.push(e) });
+  const inp = { name: "nanoKONTROL" };
+  d.message(inp, [0xb0, 0, 100], 1000);           // fader 1 (CC 0)
+  d.message(inp, [0xb0, 32, 127], 1500);          // botón SOLO 1 (CC 32), medio segundo después
+  assert.equal(got[1].key, "cc:32", "es el botón, no el LSB del fader");
+  assert.equal(got[1].v, 1); assert.equal(got[1].on, true); assert.ok(!got[1].hires);
+  d.message(inp, [0xb0, 32, 0], 1600);
+  assert.equal(got[2].key, "cc:32"); assert.equal(got[2].on, false);
+  // Un fader de 14 bits de verdad (MSB y LSB seguidos) sigue funcionando.
+  d.message(inp, [0xb0, 7, 100], 2000); d.message(inp, [0xb0, 39, 64], 2001);
+  assert.equal(got[4].key, "cc:7"); assert.ok(got[4].hires);
+});
+
+await test("aprender reconoce el tipo de control: botón, fader o encoder sin fin", () => {
+  assert.deepEqual(classifyCC([127]), { kind: "button" });
+  assert.deepEqual(classifyCC([127, 0]), { kind: "button" });
+  assert.deepEqual(classifyCC([100, 0]), { kind: "button" }, "botón con valor propio");
+  assert.deepEqual(classifyCC([90]), { kind: "absolute" }, "un toque a un knob");
+  assert.deepEqual(classifyCC([10, 14, 20, 27]), { kind: "absolute" });
+  assert.deepEqual(classifyCC([120, 124, 127]), { kind: "absolute" }, "un fader subido hasta arriba (cada valor una vez)");
+  assert.deepEqual(classifyCC([1, 1, 2, 1]), { kind: "relative", rel: "twos" });
+  assert.deepEqual(classifyCC([127, 127, 126]), { kind: "relative", rel: "twos" });
+  assert.deepEqual(classifyCC([65, 65, 66]), { kind: "relative", rel: "offset" });
+  assert.deepEqual(classifyCC([63, 63]), { kind: "relative", rel: "offset" });
+});
+
+await test("botón CC del mixer en «Apagón»: pulsar enciende y soltar ya no lo apaga; pulsar otra vez lo quita", async () => {
+  const { app } = makeApp();
+  const P = app.params;
+  const m = await learnCC(P, "global/blackout", 20, [127, 0]);
+  assert.equal(m.mode, "toggle", "antes quedaba en «absoluto»: se apagaba al soltar");
+  P.input(cc(20, 127)); assert.equal(app.S.blackout, true);
+  P.input(cc(20, 0)); assert.equal(app.S.blackout, true, "soltar no lo quita");
+  P.input(cc(20, 127)); P.input(cc(20, 0)); assert.equal(app.S.blackout, false);
+});
+
+await test("botón CC en un parámetro continuo (brillo): alterna entre mínimo y máximo, sin saltar al soltar", async () => {
+  const { app } = makeApp();
+  const P = app.params;
+  const m = await learnCC(P, "global/master", 21, [127, 0]);
+  assert.equal(m.mode, "toggle");
+  P.input(cc(21, 127)); assert.equal(app.S.master, 0);
+  P.input(cc(21, 0)); assert.equal(app.S.master, 0);
+  P.input(cc(21, 127)); assert.equal(app.S.master, 1);
+});
+
+await test("encoder sin fin: se aprende como relativo (no salta entre 0 y 100 %)", async () => {
+  const { app } = makeApp();
+  const P = app.params;
+  app.S.master = 0.5;
+  const m = await learnCC(P, "global/master", 16, [1, 1, 1]);
+  assert.equal(m.mode, "relative"); assert.equal(m.rel, "twos");
+  P.input(cc(16, 1)); assert.ok(app.S.master > 0.5 && app.S.master < 0.52, "sube un poco: " + app.S.master);
+  P.input(cc(16, 127)); P.input(cc(16, 127)); assert.ok(app.S.master < 0.5, "baja: " + app.S.master);
+  const m2 = await learnCC(P, "global/reactAmount", 17, [65, 65]);
+  assert.equal(m2.mode, "relative"); assert.equal(m2.rel, "offset");
+});
+
+await test("fader o knob: se aprende como absoluto y lo que se mueve al aprender no se pierde", async () => {
+  const { app } = makeApp();
+  const P = app.params;
+  const m = await learnCC(P, "global/liveFade", 3, [10, 20, 30, 40]);
+  assert.equal(m.mode, "absolute");
+  P.input(cc(3, 127)); P.input(cc(3, 0));
+  assert.equal(app.S.liveFade, 0);
+  assert.equal(app.S.project.settings.control.mappings.length, 1, "un solo mapeo");
+});
+
+await test("al aprender un CC, otro control que se toque a la vez no lo pisa", async () => {
+  const { app } = makeApp();
+  const P = app.params;
+  const w = P.learn("global/master");
+  P.input(cc(5, 40)); P.input(cc(6, 127)); P.input({ src: "key", key: "B", on: true }); P.input(cc(5, 44));
+  const m = await w;
+  assert.equal(m.key, "cc:5"); assert.equal(m.mode, "absolute");
+});
+
+await test("Windows: el mismo controlador con otro nombre al reconectarlo («2- », «MIDIIN2 (…)», «[2]») sigue mandando", () => {
+  assert.ok(sameDevice("Launchpad Mini", "2- Launchpad Mini"));
+  assert.ok(sameDevice("DDJ-400", "MIDIIN2 (DDJ-400)"));
+  assert.ok(sameDevice("APC40 mkII", "APC40 mkII [2]"));
+  assert.ok(!sameDevice("APC40 mkII", "APC Mini"));
+  const { app } = makeApp();
+  const P = app.params;
+  app.S.project.settings.control.mappings.push(M.normalizeMapping({ src: "midi", device: "DDJ-400", channel: 1, key: "cc:7", target: "global/master", mode: "absolute", takeover: false }));
+  P.input(cc(7, 0, { device: "2- DDJ-400" }));
+  assert.equal(app.S.master, 0, "el mapeo funciona aunque el sistema haya renombrado el dispositivo");
+});
+
+await test("una nota (pad) se aprende al momento, sin esperar", async () => {
+  const { app } = makeApp();
+  const P = app.params;
+  let got = null;
+  P.learn("global/next").then(m => { got = m; });
+  P.input({ src: "midi", device: "Pads", channel: 10, key: "note:36", v: 0.8, raw: 100, on: true });
+  await Promise.resolve();
+  assert.ok(got && got.mode === "trigger", "listo sin esperar " + LEARN_WINDOW + " ms");
 });
 
 report();

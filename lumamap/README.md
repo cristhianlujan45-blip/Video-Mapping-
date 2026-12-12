@@ -18,6 +18,10 @@ cualquier navegador moderno.
 4. **Proyectar** → pantalla externa (HDMI/USB-C), ventana de salida o pantalla
    completa en el mismo dispositivo (para modo espejo o Chromecast).
 
+## Controladores (MIDI, mixers, mandos y teclado)
+
+Clic derecho en cualquier control → «Aprender…», o en la mesa de clips «🎹 Asignar»: tocas una casilla, una columna, el fader o el ojo de una capa, el brillo general o el apagón, y pulsas el botón, pad o fader del controlador. Al aprender, un CC se mira un instante para saber qué es: un botón (127/0) queda en «Alternar» o «Disparo», un fader en «Absoluto» y un encoder sin fin en «Relativo». Los botones con CC 32-63 no se confunden con faders de 14 bits, y si Windows renombra el dispositivo al reconectarlo («2- …», «MIDIIN2 (…)») los mapeos siguen valiendo.
+
 ## Aspecto de estudio
 
 En el ordenador, LumaMap se ve como una cabina de VJ: tema «Estudio» (grafito y naranja), controles compactos, la mesa de clips abajo con miniaturas 16:9 que se reparten el ancho, un divisor para darle más altura y un monitor de «Salida» con lo que sale por el proyector (se puede ocultar para ahorrar tarjeta gráfica). En Menú → Apariencia se elige otro tema o los controles «Amplios» de antes. Es un diseño propio: no copia iconos, colores ni pantallas de ningún otro programa.

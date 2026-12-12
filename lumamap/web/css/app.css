@@ -1576,3 +1576,11 @@ html[data-density="compacta"] body.rlayout #selbar .btn.icon{width:32px;height:3
 html[data-density="compacta"] body.rlayout #modebar .btn{min-height:30px;border-radius:4px;}
 html[data-density="compacta"] body.rlayout #viewbar button{width:34px;height:34px;border-radius:5px;}
 html[data-density="compacta"] body.rlayout #panel .seg:has(> button:nth-child(6)){grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));}
+
+/* Modo «🎹 Asignar»: lo que se puede asignar al controlador, con su etiqueta si ya la tiene. */
+body.mapmode #layerbar [data-map]{outline:2px dashed var(--acc);outline-offset:-2px;cursor:crosshair;}
+body.mapmode #layerbar [data-map].mapped{outline:2px solid #3ddc84;}
+body.mapmode #layerbar [data-map]:hover{outline-color:var(--acc-hi);background-color:var(--soft);}
+#layerbar .mapb{display:none;}
+body.mapmode #layerbar .mapb{display:block;position:absolute;left:2px;top:2px;max-width:calc(100% - 4px);font-size:9.5px;font-weight:800;line-height:1.2;padding:1px 4px;border-radius:3px;background:#3ddc84;color:#04170e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1;pointer-events:none;}
+body.mapmode #layerbar .lbcolbtn,body.mapmode #layerbar .lbout .btn,body.mapmode #layerbar .lbname .btn{position:relative;}

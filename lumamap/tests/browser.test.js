@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Estudio de VJ|Soltar archivos|Proyección por pantalla|Sobreponer y efectos|Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Asignar controlador|Estudio de VJ|Soltar archivos|Proyección por pantalla|Sobreponer y efectos|Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -380,10 +380,12 @@ await test("MIDI LEARN de punta a punta: clic derecho en «Brillo», mover un kn
   await page.getByRole("button", { name: "Aprender…" }).click();
   await page.getByText("Pulsa ahora el botón que quieras usar").waitFor();
   await page.waitForTimeout(300);
-  await page.evaluate(() => window.__lumamap.midiDriver.message({ name: "Launch Control" }, [0xb3, 21, 127], 0));
+  // Un giro de knob de verdad manda varios valores seguidos (un único 127 sería un botón pulsado).
+  await page.evaluate(() => { const d = window.__lumamap.midiDriver; for (const v of [118, 122, 127]) d.message({ name: "Launch Control" }, [0xb3, 21, v], 0); });
   await page.waitForFunction(() => window.__lumamap.S.project.settings.control.mappings.length === 1);
   const m = await page.evaluate(() => window.__lumamap.S.project.settings.control.mappings[0]);
   assert.equal(m.device, "Launch Control", "dispositivo"); assert.equal(m.channel, 4, "canal"); assert.equal(m.key, "cc:21", "control");
+  assert.equal(m.mode, "absolute", "un knob queda en absoluto");
   // El knob mueve el brillo (soft takeover: 127 ≈ 100 %, el valor actual 1 de 0..2 está en el 50 %).
   await page.evaluate(() => { const d = window.__lumamap.midiDriver; d.message({ name: "Launch Control" }, [0xb3, 21, 64], 0); d.message({ name: "Launch Control" }, [0xb3, 21, 100], 0); });
   const v = await page.evaluate(() => window.__lumamap.lookSel().fx.brightness);
@@ -3701,6 +3703,46 @@ await test("Estudio de VJ: monitor de salida en directo, mesa de clips con minia
   await page.locator('#panelBody [data-density="pick"] button', { hasText: "Compacta" }).click();
   assert.equal(await page.evaluate(() => localStorage.getItem("lumamap:density")), "compacta");
   await page.evaluate(() => window.__lumamap.openTab(null));
+});
+
+await test("Asignar controlador en la mesa: tocar una casilla y pulsar un pad la lanza; botón CC del mixer en Apagón no se suelta solo", async () => {
+  await page.evaluate(() => window.__lumamap.openTab(null));
+  if (!(await page.evaluate(() => document.body.classList.contains("rlayout")))) return;
+  const sid = await page.evaluate(() => {
+    const a = window.__lumamap, s = a.S.project.surfaces[0], D = a.S.project.settings.deck;
+    a.S.project.settings.control.mappings = [];
+    D.cells[s.id] = D.cells[s.id] || [];
+    D.cells[s.id][2] = { kind: "color", name: "Rojo", color: "#ff0000" };
+    a.renderLayerbar(); return s.id;
+  });
+  const midi = (ev) => page.evaluate((ev) => window.__lumamap.params.input({ src: "midi", device: "2- Mi Mixer", channel: 1, ...ev }), ev);
+  await page.locator("#layerbar .lbhead button", { hasText: "Asignar" }).click();
+  assert.ok(await page.evaluate(() => document.body.classList.contains("mapmode")));
+  // Casilla 3 → pad (nota 36): tocarla no la lanza, espera el control.
+  const cell = page.locator(`#layerbar .lbcell[data-sid="${sid}"][data-col="2"]`);
+  await cell.click();
+  await page.locator("#modal.show", { hasText: "Aprender control" }).waitFor();
+  assert.notEqual(await page.evaluate((sid) => window.__lumamap.deckState.playing[sid], sid), 2, "en modo asignar tocar no lanza");
+  await midi({ key: "note:36", v: 1, raw: 127, on: true });
+  await page.locator("#modal.show", { hasText: "Aprender control" }).waitFor({ state: "hidden" });
+  const m = await page.evaluate(() => window.__lumamap.S.project.settings.control.mappings[0]);
+  assert.equal(m.target, `deck/cell/${sid}/2`); assert.equal(m.mode, "trigger");
+  assert.match(await page.locator(`#layerbar .lbcell[data-sid="${sid}"][data-col="2"] .mapb`).textContent(), /Nota 36/);
+  // Apagón ← botón CC del mixer (127 al pulsar, 0 al soltar).
+  await page.locator('#layerbar .lbout [data-map="global/blackout"]').click();
+  await page.locator("#modal.show", { hasText: "Aprender control" }).waitFor();
+  await midi({ key: "cc:20", v: 1, raw: 127, on: true }); await midi({ key: "cc:20", v: 0, raw: 0, on: false });
+  await page.locator("#modal.show", { hasText: "Aprender control" }).waitFor({ state: "hidden" });
+  await page.locator("#layerbar .lbhead button", { hasText: "Listo" }).click();
+  assert.ok(!(await page.evaluate(() => document.body.classList.contains("mapmode"))));
+  // Ya en uso: el pad lanza la casilla (aunque Windows haya renombrado el mixer) y el botón deja el apagón puesto al soltarlo.
+  await midi({ key: "note:36", v: 1, raw: 127, on: true, device: "Mi Mixer" }); await midi({ key: "note:36", v: 0, raw: 0, on: false, device: "Mi Mixer" });
+  await page.waitForFunction((sid) => window.__lumamap.deckState.playing[sid] === 2, sid, { timeout: 5000 });
+  await midi({ key: "cc:20", v: 1, raw: 127, on: true }); await midi({ key: "cc:20", v: 0, raw: 0, on: false });
+  assert.equal(await page.evaluate(() => window.__lumamap.S.blackout), true, "sigue apagado al soltar");
+  await midi({ key: "cc:20", v: 1, raw: 127, on: true }); await midi({ key: "cc:20", v: 0, raw: 0, on: false });
+  assert.equal(await page.evaluate(() => window.__lumamap.S.blackout), false);
+  await page.evaluate(() => { window.__lumamap.S.project.settings.control.mappings = []; window.__lumamap.renderLayerbar(); });
 });
 
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));

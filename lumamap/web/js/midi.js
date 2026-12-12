@@ -98,15 +98,19 @@ export class MidiDriver {
       case "noteoff":
         return this.onInput({ ...base, key: "note:" + d1, v: 0, raw: 0, on: false, label: `Nota ${d1} off` });
       case "cc": {
-        const k = `${dev}|${ch}|`;
-        if (d1 >= 32 && d1 < 64 && this.msb.has(k + (d1 - 32))) {
-          // LSB de un control de 14 bits
-          const cc = d1 - 32, msb = this.msb.get(k + cc);
+        const k = `${dev}|${ch}|`, now = ts ?? performance.now();
+        // LSB de un control de 14 bits: solo si llega justo detrás de su MSB (el controlador manda los dos
+        // seguidos). Antes, cualquier CC 32-63 tras mover el CC 0-31 se tomaba por LSB, y los botones que usan
+        // esos números (solo, mute, rec de muchos controladores y mixers) movían el fader en vez de funcionar.
+        const pair = d1 >= 32 && d1 < 64 ? this.msb.get(k + (d1 - 32)) : null;
+        if (pair && now - pair.t <= 20) {
+          const cc = d1 - 32, msb = pair.v;
+          pair.t = -Infinity;   // un LSB por cada MSB
           this.hires.add(k + cc);
           const v14 = (msb << 7) | d2;
           return this.onInput({ ...base, key: "cc:" + cc, v: v14 / 16383, raw: msb, hires: true, label: `CC ${cc} = ${v14} (14 bits)` });
         }
-        if (d1 < 32) this.msb.set(k + d1, d2);
+        if (d1 < 32) this.msb.set(k + d1, { v: d2, t: now });
         return this.onInput({ ...base, key: "cc:" + d1, v: d2 / 127, raw: d2, on: d2 >= 64, label: `CC ${d1} = ${d2}` });
       }
       case "pb": {

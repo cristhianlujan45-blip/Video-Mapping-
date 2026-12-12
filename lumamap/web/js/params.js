@@ -85,6 +85,35 @@ const CONTINUOUS = new Set(["audio", "tracking", "timeline", "lfo"]);
 const MOD_TTL = 500;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/**
+ * Nombre del dispositivo sin lo que Windows le añade al reconectarlo o tener dos iguales
+ * («2- Launchpad», «MIDIIN2 (Launchpad)», «Launchpad [2]»): así un mapeo sigue valiendo.
+ */
+export function devName(n) {
+  return String(n || "").replace(/^\d+-\s*/, "").replace(/^MIDI(?:IN|OUT)\d*\s*\((.*)\)$/i, "$1").replace(/\s*\[\d+\]$/, "").trim().toLowerCase();
+}
+export const sameDevice = (a, b) => a === b || devName(a) === devName(b);
+/** Cuánto espera «aprender» con un CC para saber si es botón, fader o encoder. */
+export const LEARN_WINDOW = 350;
+/**
+ * Qué es un control MIDI CC por los valores que mandó al aprender:
+ * · botón: solo extremos (127 al pulsar y 0 al soltar, o un valor fijo y 0);
+ * · encoder sin fin: repite el mismo valor pequeño (1, 2…), o cerca de 64 (65/63), o con el bit de signo;
+ * · fader o knob: valores que van cambiando.
+ */
+export function classifyCC(vals) {
+  if (!vals.length) return { kind: "absolute" };
+  const nz = [...new Set(vals.filter(v => v !== 0))];
+  if (nz.length === 1 && vals[0] !== 0 && (nz[0] === 127 || vals.includes(0))) return { kind: "button" };
+  const repeats = vals.some((v, i) => i && v === vals[i - 1]);
+  if (repeats && vals.length >= 2) {
+    const small = (v) => v >= 1 && v <= 15;
+    if (vals.every(v => small(v) || v >= 113)) return { kind: "relative", rel: "twos" };
+    if (vals.every(v => v >= 49 && v <= 79 && v !== 64)) return { kind: "relative", rel: "offset" };
+    if (vals.every(v => small(v) || (v >= 65 && v <= 79))) return { kind: "relative", rel: "sign" };
+  }
+  return { kind: "absolute" };
+}
 const pctName = (k) => FX_RANGE[k]?.[0] || k;
 
 /* ======================================================================
@@ -121,6 +150,7 @@ const SURF = {
   volume: ["Volumen", "float", 0, 1, 0],
   rate: ["Velocidad del video", "float", 0, 4, 1],
   hidden: ["Ocultar", "bool", 0, 1, 0],
+  show: ["Encendida (el ojo de la capa)", "bool", 0, 1, 1],
   go: ["GO (fundir a lo siguiente)", "trigger"],
   random: ["Siguiente al azar", "trigger"],
 };
@@ -178,6 +208,7 @@ export function describe(app, rawId) {
       if (p[2] === "go") return mk({ name, group, kind, set: () => A.go(s.id) });
       if (p[2] === "random") return mk({ name, group, kind, set: () => A.randomNext(s.id, true) });
       if (p[2] === "mix") return mk({ name, group, kind, min, max, def, get: () => look().mix || 0, set: (v) => A.setMix(s.id, v) });
+      if (p[2] === "show") return mk({ name, group, kind, min, max, def, get: () => !s.hidden, set: (v) => { if (!!v === !!s.hidden) A.toggleHide(s.id); } });
       if (p[2] === "hidden") return mk({ name, group, kind, min, max, def, get: () => !!look().hidden, set: (v) => { look().hidden = !!v; } });
       return mk({ name, group, kind, min, max, def, get: () => look()[p[2]] ?? def, set: (v) => { look()[p[2]] = v; } });
     }
@@ -316,7 +347,7 @@ export class ParamEngine {
     let n = 0;
     for (const m of this.ctl.mappings) {
       if (m.enabled === false || m.src !== ev.src || m.key !== ev.key) continue;
-      if (m.device !== "*" && ev.device && m.device !== ev.device) continue;
+      if (m.device !== "*" && ev.device && !sameDevice(m.device, ev.device)) continue;
       if (m.channel && ev.channel && m.channel !== ev.channel) continue;
       if (m.bank && m.bank !== this.ctl.bank) continue;
       if ((m.mod || "") !== this.modifier && !m.target.startsWith("mod/")) continue;
@@ -454,22 +485,41 @@ export class ParamEngine {
     return new Promise((resolve) => { this.learning = { target, resolve, at: performance.now() }; });
   }
   cancelLearn() {
-    if (this.learning) { const r = this.learning.resolve; this.learning = null; r(null); }
+    if (this.learning) { clearTimeout(this.learning.timer); const r = this.learning.resolve; this.learning = null; r(null); }
   }
   learnFrom(ev) {
+    const L = this.learning;
+    // Un CC MIDI puede ser botón, fader o encoder: se miran sus valores un momento antes de decidir.
+    if (ev.src === "midi" && ev.key.startsWith("cc:")) {
+      if (L.cand) {
+        const c = L.cand.ev;
+        if (c.key === ev.key && c.channel === ev.channel && c.device === ev.device) L.cand.vals.push(ev.raw ?? Math.round(ev.v * 127));
+        return true;
+      }
+      if (ev.on === false && !(ev.raw > 0)) return false;   // un botón que se suelta (0) no empieza nada
+      L.cand = { ev, vals: [ev.raw ?? Math.round(ev.v * 127)] };
+      L.timer = setTimeout(() => { if (this.learning === L) this.finishLearn(L.cand.ev, classifyCC(L.cand.vals)); }, LEARN_WINDOW);
+      return true;
+    }
+    if (L.cand) return false;                                 // mientras se decide el CC, lo demás no cuenta
     if (ev.on === false) return false;                       // soltar una tecla o nota no cuenta
+    const isButton = ev.key.startsWith("note:") || ev.key.startsWith("pc:") || ev.src === "key" || ev.button;
+    return this.finishLearn(ev, { kind: isButton ? "button" : "absolute" });
+  }
+  finishLearn(ev, how) {
     const L = this.learning, d = describe(this.app, L.target);
+    clearTimeout(L.timer);
     this.learning = null;
     if (!d) { L.resolve(null); return false; }
-    const isButton = ev.key.startsWith("note:") || ev.key.startsWith("pc:") || ev.src === "key" || ev.button;
-    const mode = d.kind === "trigger" ? "trigger" : d.kind === "bool" ? (isButton ? "toggle" : "absolute") : (isButton ? "toggle" : "absolute");
+    const isButton = how.kind === "button";
+    const mode = d.kind === "trigger" ? "trigger" : how.kind === "relative" ? "relative" : isButton ? "toggle" : "absolute";
     const ctl = this.ctl;
     // Si ese control ya estaba asignado (en el mismo banco y modificador), se reasigna.
-    const old = ctl.mappings.find(m => m.src === ev.src && m.key === ev.key && (m.device === ev.device || m.device === "*") &&
+    const old = ctl.mappings.find(m => m.src === ev.src && m.key === ev.key && (sameDevice(m.device, ev.device) || m.device === "*") &&
       (m.channel || 0) === (ev.channel || 0) && (m.bank || "") === (ctl.bank || "") && (m.mod || "") === this.modifier);
     const m = normalizeMapping({
       ...(old || {}), id: old?.id, src: ev.src, device: ev.device || "*", channel: ev.channel || 0, key: ev.key, target: L.target,
-      mode, bank: ctl.bank || "", mod: this.modifier, name: "",
+      mode, ...(how.kind === "relative" ? { rel: how.rel } : {}), bank: ctl.bank || "", mod: this.modifier, name: "",
     });
     if (old) ctl.mappings[ctl.mappings.indexOf(old)] = m; else ctl.mappings.push(m);
     this.app.paramMappingsChanged?.();

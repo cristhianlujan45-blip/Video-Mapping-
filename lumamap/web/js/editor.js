@@ -1161,10 +1161,16 @@ registerNetParams();
 registerParams("deck", (app, id, p) => {
   const D = S.project.settings.deck, mk = (o) => ({ id, group: "Mesa de clips", min: 0, max: 1, def: 0, ...o });
   if (p[1] === "col" && +p[2] >= 0 && +p[2] < D.cols) return mk({ name: `Mesa · columna ${+p[2] + 1}`, kind: "trigger", set: () => A.deckLaunchCol(+p[2]) });
+  if (p[1] === "cell") {
+    const s = S.project.surfaces.find(x => x.id === p[2]), c = +p[3];
+    if (!s || !(c >= 0 && c < D.cols)) return null;
+    return mk({ name: `Mesa · ${s.name} · casilla ${c + 1}`, kind: "trigger", set: () => { if (D.cells[s.id]?.[c]) A.deckLaunch(s.id, c); } });
+  }
   if (p[1] === "next") return mk({ name: "Mesa · columna siguiente", kind: "trigger", set: () => { const c = nextCol(D, S.project.surfaces.map(s => s.id), deckState.col); if (c >= 0) A.deckLaunchCol(c); } });
   if (p[1] === "autopilot") return mk({ name: "Mesa · autopiloto", kind: "bool", get: () => !!D.autopilot, set: (v) => { D.autopilot = v ? (D.autopilot || 16) : 0; changed({ panel: true }); } });
   return null;
-}, (app) => [{ group: "Mesa de clips", items: [...Array.from({ length: S.project.settings.deck.cols }, (_, i) => "deck/col/" + i), "deck/next", "deck/autopilot"].map(id => describe(app, id)).filter(Boolean).map(d => ({ id: d.id, name: d.name, kind: d.kind })) }]);
+}, (app) => [{ group: "Mesa de clips", items: [...Array.from({ length: S.project.settings.deck.cols }, (_, i) => "deck/col/" + i), "deck/next", "deck/autopilot",
+  ...S.project.surfaces.flatMap(s => Array.from({ length: S.project.settings.deck.cols }, (_, c) => `deck/cell/${s.id}/${c}`))].map(id => describe(app, id)).filter(Boolean).map(d => ({ id: d.id, name: d.name, kind: d.kind })) }]);
 
 /* ---- VJ automático (autovj.js decide; aquí se aplica sin llenar el historial) ---- */
 let vj = null;

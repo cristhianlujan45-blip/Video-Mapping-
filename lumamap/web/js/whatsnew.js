@@ -7,7 +7,7 @@ import { h, btn, dialog, closeDialog, hint, toast } from "./ui.js";
 import { openExport } from "./panels-export.js";
 
 /** Cambia cuando hay novedades nuevas que enseñar. */
-export const NEWS_REV = "2026-12-12-b";
+export const NEWS_REV = "2026-12-12-c";
 const SEEN_KEY = "lumamap:newsSeen";
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 // ¿Ya se había usado LumaMap en este equipo? Se mira al cargar, antes de que la app guarde nada.
@@ -33,6 +33,7 @@ export function newsItems(app) {
   const live = (sub) => () => { app.S.liveSub = sub; app.openTab("live"); app.renderPanel(); };
   return [
     ["📼 Nuevo", [
+      ["🎹 Mapeo de controladores corregido", "Los botones de mixers y controladores MIDI ahora se asignan bien: al «Aprender», LumaMap distingue si es un botón, un fader o un encoder sin fin (antes un botón en «Apagón» lo quitaba al soltar, y un encoder saltaba de 0 a 100 %). Los botones que usan los CC 32-63 (solo, mute, rec) ya no mueven un fader por error. Si Windows renombra el controlador al reconectarlo («2- …»), los mapeos siguen. Y en la mesa de clips, «🎹 Asignar»: toca una casilla, una columna, un fader o el ojo de una capa y pulsa el pad o botón que quieras.", null],
       ["🎛️ Aspecto de estudio de VJ", "Nuevo tema «Estudio» (grafito y naranja) y controles compactos, como en una cabina: la mesa de clips abajo con miniaturas grandes que se reparten el ancho (lo que suena, en verde), un divisor para darle más altura (doble clic: normal) y un monitor de «Salida» arriba a la derecha con lo que de verdad sale por el proyector. ¿Prefieres lo de antes? Menú → Apariencia: el tema que quieras y «Amplia» para los botones grandes.", () => app.openTab("menu")],
       ["📂 Arrastra y suelta desde una carpeta", "Arrastra fotos y videos desde el Explorador o el escritorio a la ventana: sobre una superficie se ven en ella (si sueltas varios, los demás quedan en su fila de la mesa), en un hueco del escenario se crea una superficie nueva con su forma, y en una casilla de la mesa quedan como clips. También puedes soltar un proyecto para abrirlo, una canción para el show automático o un shader .fs. Un aviso te dice dónde caerá. Y desde la biblioteca o las animaciones, arrástralos también a una casilla de la mesa.", null],
       ["🛟 Proyectos dañados se abren igual", "Si un archivo de proyecto viene roto (copiado a medias, de una versión vieja o editado a mano), LumaMap lo abre y deja fuera solo lo que está mal: repara puntos sueltos de las superficies, recupera el tipo de forma, pone en su sitio los ajustes con valores raros y limita las pantallas a P1–P16. Antes, una sola superficie rota podía dejar el proyector sin imagen.", null],
