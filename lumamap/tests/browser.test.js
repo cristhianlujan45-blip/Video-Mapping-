@@ -2010,9 +2010,13 @@ try {
   // Al parar, cada pantalla se queda con su clip y con los efectos propios de ese clip (p. ej. «Bola de espejos»
   // trae su caleidoscopio); lo que el VJ sumaba al compás (estroboscopio, RGB, audio) se va.
   const after = await page.evaluate(() => { const a = window.__lumamap, l = a.S.project.scenes.find(s => s.id === a.S.project.sceneId).looks[a.S.project.surfaces[0].id];
-    const src = l.source, clip = a.S.project.settings.vj.clips.find(c => c.gen ? c.gen === src.gen : c.shaderId && c.shaderId === src.shaderId);
-    // (comparado con los efectos propios del clip: «Estroboscopio blanco» trae su destello, «Bola de espejos» su caleidoscopio)
-    return { strobe: l.fx.strobe - (clip?.fx?.strobe || 0), rgb: l.fx.rgbShift - (clip?.fx?.rgbShift || 0), kal: l.fx.kaleido - (clip?.fx?.kaleido || 0), audio: l.audio.enabled, on: a.S.vjOn }; });
+    const src = l.source;
+    // (comparado con los efectos propios del clip: «Estroboscopio blanco» trae su destello, «Bola de espejos» su caleidoscopio;
+    //  varios clips pueden usar la misma animación con efectos distintos: vale el que coincide)
+    const diff = (clip) => ({ strobe: l.fx.strobe - (clip?.fx?.strobe || 0), rgb: l.fx.rgbShift - (clip?.fx?.rgbShift || 0), kal: l.fx.kaleido - (clip?.fx?.kaleido || 0) });
+    const cands = a.S.project.settings.vj.clips.filter(c => c.gen ? c.gen === src.gen : c.shaderId && c.shaderId === src.shaderId).map(diff);
+    const best = cands.sort((x, y) => (Math.abs(x.strobe) + Math.abs(x.rgb) + Math.abs(x.kal)) - (Math.abs(y.strobe) + Math.abs(y.rgb) + Math.abs(y.kal)))[0] || diff(null);
+    return { ...best, audio: l.audio.enabled, on: a.S.vjOn }; });
   assert.deepEqual(after, { strobe: 0, rgb: 0, kal: 0, audio: false, on: false });
 } finally {
   // (y sin dejar el destello u otro efecto del último clip a las pruebas siguientes)
