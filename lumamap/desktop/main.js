@@ -114,6 +114,8 @@ function createEditor() {
   editor.once("ready-to-show", () => { editor.maximize(); editor.show(); });
   // En el registro: la app arrancó (y con qué modo gráfico). Lo usa también la prueba del Mac en la CI.
   editor.webContents.once("did-finish-load", () => log("info", `Editor listo (${process.platform} ${process.arch}, modo gráfico ${ANGLE_NAMES[gpuMode]})`));
+  // Un archivo soltado fuera de lo previsto no debe abrirse en lugar de la app (se perdería el trabajo).
+  editor.webContents.on("will-navigate", (e, url) => { if (!url.startsWith(ORIGIN)) e.preventDefault(); });
   editor.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(ORIGIN) && url.includes("output.html")) {
       const n = screenOf(url);

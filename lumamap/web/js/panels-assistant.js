@@ -131,9 +131,13 @@ function showCard(app, plan) {
 /* ---------------- Show automático con una canción ---------------- */
 function pickSong(app) {
   const input = h("input", { type: "file", accept: "audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" });
-  input.addEventListener("change", async () => {
-    const f = input.files[0];
-    if (!f) return;
+  input.addEventListener("change", () => { if (input.files[0]) useSong(app, input.files[0]); });
+  input.click();
+}
+/** Una canción (elegida o soltada sobre la ventana) → plan de show automático en el Asistente. */
+export async function useSong(app, f) {
+  {
+    if (app.S.tab !== "assistant") app.openTab("assistant");
     ui.card = { kind: "song-busy", name: f.name }; app.renderPanel();
     try {
       const song = await analyzeFile(f);
@@ -142,8 +146,7 @@ function pickSong(app) {
       ui.card = { kind: "song", data: plan, song };
     } catch (e) { ui.card = null; toast("No se pudo leer la canción: " + (e.message || e), "err"); }
     app.renderPanel();
-  });
-  input.click();
+  }
 }
 function songCard(app, plan, song) {
   const fmt = (v) => `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, "0")}`;

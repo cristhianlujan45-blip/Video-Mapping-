@@ -18,6 +18,10 @@ cualquier navegador moderno.
 4. **Proyectar** → pantalla externa (HDMI/USB-C), ventana de salida o pantalla
    completa en el mismo dispositivo (para modo espejo o Chromecast).
 
+## Arrastrar y soltar
+
+Arrastra fotos y videos desde una carpeta a la ventana: sobre una superficie se ven en ella (varios: el resto queda en su fila de la mesa de clips), en un hueco del escenario se crea una superficie con su forma, y en una casilla de la mesa quedan como clips. También proyectos (.lumamap/.json), canciones (show automático) y shaders .fs. Dentro de la app, la biblioteca, las animaciones y los efectos se arrastran igual al escenario o a una casilla.
+
 ## Lo que sale en cada pantalla
 
 Auditado caso por caso (animaciones, efectos, estilos analógicos, fotos, textos, capas y mezclas, grupos, clips de la mesa, Solo, máscaras, 3D, dibujos, shaders ISF, P2 y mosaico): la ventana de cada pantalla dibuja lo mismo que el editor con esa pantalla elegida. El efecto de color por pantalla va dentro del dibujo (vista previa, mosaico, red, Spout y grabaciones), la captura no mezcla pantallas y todas las ventanas comparten el reloj de animación (también con «Velocidad»).

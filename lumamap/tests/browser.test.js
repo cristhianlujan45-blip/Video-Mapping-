@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Proyección por pantalla|Sobreponer y efectos|Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Soltar archivos|Proyección por pantalla|Sobreponer y efectos|Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -3578,6 +3578,82 @@ await test("Proyección por pantalla: efecto de pantalla, captura sin mezclar pa
     await page.evaluate((sid) => { const a = window.__lumamap, P = a.S.project; P.settings.speed = 1; a.S.viewScreen = 0; P.settings.screens[1].fx = "none";
       P.surfaces = P.surfaces.filter(s => s.id !== sid); for (const x of P.surfaces) x.hidden = !window.__projHidden.includes(x.id);
       a.select(P.surfaces[0]?.id || null); a.changed({ panel: true }); }, sid);
+  }
+});
+await test("Soltar archivos desde una carpeta: en un hueco crea superficie, sobre una superficie se ve (y el resto a su fila de la mesa), en una casilla queda como clip, y un shader .fs se instala y se ve", async () => {
+  await page.bringToFront();
+  await page.evaluate(() => { for (let i = 0; i < 3; i++) document.getElementById("modal")?._close?.(null); const a = window.__lumamap; a.openTab(null);
+    window.__fdHidden = a.S.project.surfaces.filter(x => !x.hidden).map(x => x.id); for (const x of a.S.project.surfaces) x.hidden = true; a.S.viewScreen = 0; a.changed(); });
+  // Suelta archivos (como el Explorador de Windows) en el punto (x, y) de la ventana.
+  const drop = (spec, x, y) => page.evaluate(async ({ spec, x, y }) => {
+    const files = await Promise.all(spec.map(async (f) => {
+      if (f.text != null) return new File([f.text], f.name, { type: f.type || "" });
+      const c = Object.assign(document.createElement("canvas"), { width: f.w, height: f.h }), g = c.getContext("2d");
+      g.fillStyle = f.color; g.fillRect(0, 0, f.w, f.h);
+      return new File([await new Promise(r => c.toBlob(r, "image/png"))], f.name, { type: "image/png" });
+    }));
+    const dt = new DataTransfer(); for (const f of files) dt.items.add(f);
+    const target = document.elementFromPoint(x, y) || document.body;
+    target.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+    const veil = document.getElementById("filedrop"), shown = veil.classList.contains("on"), msg = veil.textContent;
+    const ev = new DragEvent("drop", { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt });
+    target.dispatchEvent(ev);
+    return { shown, msg, prevented: ev.defaultPrevented };
+  }, { spec, x, y });
+  const stageAt = (fx, fy) => page.evaluate(([fx, fy]) => { const r = document.getElementById("ov").getBoundingClientRect(); return [r.left + r.width * fx, r.top + r.height * fy]; }, [fx, fy]);
+  const before = await page.evaluate(() => window.__lumamap.S.project.surfaces.length);
+  let sid = null;
+  try {
+    // 1) En un hueco del escenario: superficie nueva con la imagen, con su proporción (2:1).
+    const [x, y] = await stageAt(0.5, 0.5);
+    const r1 = await drop([{ name: "rojo.png", w: 200, h: 100, color: "#ff0000" }], x, y);
+    assert.ok(r1.shown && /Superficie nueva aquí/.test(r1.msg) && r1.prevented, JSON.stringify(r1));
+    await page.waitForFunction((n) => window.__lumamap.S.project.surfaces.length === n + 1, before, { timeout: 20000 });
+    const s1 = await page.evaluate(() => { const a = window.__lumamap, s = a.S.project.surfaces.at(-1), l = a.lookSel(), xs = s.points.map(p => p.x), ys = s.points.map(p => p.y);
+      return { id: s.id, type: l.source.type, ar: (Math.max(...xs) - Math.min(...xs)) / (Math.max(...ys) - Math.min(...ys)), sel: a.S.sel === s.id }; });
+    sid = s1.id;
+    assert.equal(s1.type, "media"); assert.ok(s1.sel); assert.ok(Math.abs(s1.ar - 2) < 0.05, "proporción " + s1.ar);
+    // 2) Encima de esa superficie, tres a la vez: el primero se ve, los otros dos van a su fila de la mesa.
+    const [cx, cy] = await page.evaluate((sid) => { const a = window.__lumamap, s = a.S.project.surfaces.find(x => x.id === sid);
+      return a.projectToClient(s.points.reduce((t, q) => t + q.x, 0) / s.points.length, s.points.reduce((t, q) => t + q.y, 0) / s.points.length); }, sid);
+    const r2 = await drop([{ name: "verde.png", w: 64, h: 64, color: "#00ff00" }, { name: "azul.png", w: 64, h: 64, color: "#0000ff" }, { name: "blanco.png", w: 64, h: 64, color: "#ffffff" }], cx, cy);
+    assert.match(r2.msg, /En «/);
+    await page.waitForFunction((sid) => (window.__lumamap.S.project.settings.deck.cells[sid] || []).filter(Boolean).length >= 2, sid, { timeout: 20000 });
+    const s2 = await page.evaluate((sid) => { const a = window.__lumamap, P = a.S.project, l = P.scenes.find(x => x.id === P.sceneId).looks[sid];
+      const name = (id) => P.media.find(m => m.id === id)?.name; return { now: name(l.source.mediaId), row: (P.settings.deck.cells[sid] || []).filter(Boolean).map(c => c.kind + ":" + name(c.mediaId)) }; }, sid);
+    assert.equal(s2.now, "verde.png"); assert.deepEqual(s2.row, ["media:azul.png", "media:blanco.png"]);
+    // 3) En una casilla de la franja de capas: queda como clip en esa casilla.
+    await page.evaluate(() => window.__lumamap.renderLayerbar?.());
+    const cell = page.locator(`#layerbar .lbcell[data-sid="${sid}"][data-col="4"]`);
+    assert.ok(await cell.count(), "la franja de capas muestra la casilla 5");
+    {
+      const b = await cell.boundingBox();
+      const r3 = await drop([{ name: "amarillo.png", w: 64, h: 64, color: "#ffff00" }], b.x + b.width / 2, b.y + b.height / 2);
+      assert.match(r3.msg, /casilla 5/);
+      await page.waitForFunction((sid) => window.__lumamap.S.project.settings.deck.cells[sid]?.[4]?.kind === "media", sid, { timeout: 20000 });
+    }
+    // 3b) Desde la biblioteca (Qué se ve) a otra casilla, con el ratón: también queda como clip.
+    await page.evaluate((sid) => { const a = window.__lumamap; a.select(sid); a.openTab("content"); }, sid);
+    const libCell = page.locator("#panelBody .mediagrid > *").first();
+    await libCell.waitFor(); await libCell.scrollIntoViewIfNeeded();
+    const lb = await libCell.boundingBox(), cb = await page.locator(`#layerbar .lbcell[data-sid="${sid}"][data-col="5"]`).boundingBox();
+    await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2); await page.mouse.down();
+    await page.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2, { steps: 12 }); await page.mouse.up();
+    await page.waitForFunction((sid) => window.__lumamap.S.project.settings.deck.cells[sid]?.[5]?.kind === "media", sid, { timeout: 5000 });
+    await page.evaluate(() => window.__lumamap.openTab(null));
+    // 4) Un shader ISF (.fs) soltado encima: se instala y la superficie lo muestra.
+    const ISF = '/*{ "DESCRIPTION": "Prueba", "INPUTS": [] }*/\nvoid main(){ gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }';
+    await drop([{ name: "prueba-soltar.fs", text: ISF }], cx, cy);
+    await page.waitForFunction((sid) => { const a = window.__lumamap, P = a.S.project; return P.scenes.find(x => x.id === P.sceneId).looks[sid].source.type === "shader"; }, sid, { timeout: 10000 });
+    // 5) Un archivo que no sirve: lo dice, y no se crea nada.
+    const n0 = await page.evaluate(() => window.__lumamap.S.project.surfaces.length);
+    await drop([{ name: "notas.txt", text: "hola", type: "text/plain" }], x, y);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.__lumamap.S.project.surfaces.length), n0);
+  } finally {
+    await page.evaluate((sid) => { const a = window.__lumamap, P = a.S.project; if (sid) { P.surfaces = P.surfaces.filter(s => s.id !== sid); delete P.settings.deck.cells[sid]; }
+      for (const x of P.surfaces) x.hidden = !window.__fdHidden.includes(x.id); a.select(P.surfaces[0]?.id || null); a.changed({ panel: true });
+      import("./js/plugins.js").then(M => M.removePlugin?.("isf-prueba-soltar")); }, sid);
   }
 });
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));

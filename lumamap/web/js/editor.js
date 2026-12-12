@@ -47,7 +47,7 @@ import { openNetworkEditor, closeNetworkEditor, networkEditorOpen, handleNetKey 
 import { openStudio, closeStudio, studioOpen, registerShaderParams } from "./studio.js";
 import { registerNetParams } from "./td/params-net.js";
 import { panelState } from "./mypanel.js";
-import { loadPlugins, getShader } from "./plugins.js";
+import { loadPlugins, getShader, installPlugin } from "./plugins.js";
 import { createLfoClock, newLfo, LFO_SHAPES, LFO_BEATS, SOUND_SHAPES, isSoundShape } from "./lfo.js";
 import { quantizeAt, nextCol, cleanClip } from "./deck.js";
 import { setupQueue, maybeQueue, canConvert, resumePending, cancelJob, IMAGE_CONVERT } from "./convqueue.js";
@@ -57,7 +57,7 @@ import { ShowEngine, parseTc, fmtTc } from "./show.js";
 import { ensure3d, handle3dKey, closeWorkspace } from "./panels-3d.js";
 import { TrackingManager } from "./tracking.js";
 import { runAction } from "./rules.js";
-import { whatNow, aiOf, downloadModel } from "./panels-assistant.js";
+import { whatNow, aiOf, downloadModel, useSong } from "./panels-assistant.js";
 import { LIGHT_FX, prepareFx } from "./lightfx.js";
 import { InteractiveFX } from "./interactive.js";
 import { analyzeProject } from "./ai/analyzer.js";
@@ -1856,7 +1856,10 @@ A.exportProject = () => exportProject().catch(e => toast("Error al exportar: " +
 
 A.importProject = async () => {
   const [file] = await pickFiles("#fileProject");
-  if (!file) return;
+  if (file) await openProjectFile(file);
+};
+/** Abre un proyecto (.lumamap o .json): elegido en el menú o soltado sobre la ventana. */
+async function openProjectFile(file) {
   try {
     const json = JSON.parse(await file.text());
     const doc = json.format === "lumamap" ? json.project : json;
@@ -1882,7 +1885,7 @@ A.importProject = async () => {
   } catch (e) {
     toast("No se pudo importar: " + e.message, "err");
   }
-};
+}
 
 A.setResolution = async () => {
   const P = S.project;
@@ -2955,6 +2958,8 @@ function toProject(clientX, clientY) {
   }
   return { x: (cx * d - v.tx) / v.sx, y: (cy * d - v.ty) / v.sy };
 }
+/** Punto del proyecto → punto de la ventana (lo contrario de toProject, sin el espejo del proyector). */
+app.projectToClient = (x, y) => { const r = $("#ov").getBoundingClientRect(), d = DPR(), v = currentView(); return [r.left + (x * v.sx + v.tx) / d, r.top + (y * v.sy + v.ty) / d]; };
 const hitRadius = (css = 26) => (css * DPR()) / currentView().sx;
 
 /** Asa de giro: por fuera del lado superior; si ahí no se ve (pantalla completa,
@@ -3781,8 +3786,10 @@ function updateChrome() {
     empty.append(h("div", { class: "card" },
       h("h2", {}, "Empieza tu mapping"),
       h("p", {}, "Añade una superficie y ajusta sus esquinas sobre la pared, o dibuja directamente."),
+      h("p", { class: "dropnote" }, matchMedia("(pointer: fine)").matches ? "O arrastra aquí fotos y videos desde una carpeta: cada uno sale en su superficie." : "O pulsa «Imagen o video» y elige de la galería."),
       h("div", { class: "row" },
         btn({ label: "Añadir", ic: "plus", kind: "primary wide", onClick: () => openTab("add") }),
+        btn({ label: "Imagen o video", ic: "upload", kind: "wide", onClick: () => A.importMedia("new") }),
         btn({ label: "Dibujar", ic: "pen", kind: "wide", onClick: () => openTab("draw") }))));
   }
 }
@@ -4769,12 +4776,21 @@ async function init() {
     return toProject(x, y);
   };
   // Efectos soltados en la franja de capas: en una casilla, en el botón de una columna o en una capa.
-  const deckDropAt = (x, y, payload) => payload?.fx ? document.elementFromPoint(x, y)?.closest?.("#layerbar .lbcell, #layerbar .lbcolbtn, #layerbar .lbrow[data-surface]") || null : null;
+  // Imágenes, videos y animaciones (con su clip): en una casilla de la mesa o en una capa de la franja.
+  const deckDropAt = (x, y, payload) => payload?.fx ? document.elementFromPoint(x, y)?.closest?.("#layerbar .lbcell, #layerbar .lbcolbtn, #layerbar .lbrow[data-surface]") || null
+    : payload?.clip ? document.elementFromPoint(x, y)?.closest?.("#layerbar .lbcell[data-sid], #layerbar .lbrow[data-surface]") || null : null;
   let deckHov = null;
   setDropTarget((payload, x, y) => {
     S.dropHover = null;
     deckHov?.classList.remove("drophover"); deckHov = null;
     const t = deckDropAt(x, y, payload);
+    if (t && payload.clip && !payload.fx) {
+      if (t.classList.contains("lbcell")) {
+        if (deckPut(t.dataset.sid, +t.dataset.col, payload.clip)) { changed({ panel: true }); commit(); toast(`🎬 «${payload.label}» en la casilla ${+t.dataset.col + 1} de «${surf(t.dataset.sid).name}» · tócala para lanzarla`); }
+      } else { select(t.dataset.surface); payload.apply(app); changed({ panel: true }); commit(); toast(`${payload.label} → «${surf(t.dataset.surface).name}»`); }
+      renderBar();
+      return;
+    }
     if (t) {
       if (t.classList.contains("lbcell")) A.deckAddFx(t.dataset.sid, +t.dataset.col, payload.fx, payload.label);
       else if (t.classList.contains("lbcolbtn")) A.deckColFx(+t.dataset.col, payload.fx, payload.label);
@@ -4802,6 +4818,156 @@ async function init() {
     if (id !== S.dropHover) { S.dropHover = id; S.dropAt = p; }
     else S.dropAt = p;
   });
+
+  // ---- Archivos soltados desde fuera (una carpeta, el escritorio, otra app) ----
+  // Imágenes y videos: sobre una superficie se ven en ella; en un hueco del escenario se crea una nueva
+  // ahí, con la proporción del archivo; en una casilla de la mesa quedan como clips. También proyectos,
+  // shaders ISF y canciones. Mientras se arrastra, un aviso dice dónde irá.
+  const MEDIA_EXT = /\.(png|jpe?g|jfif|gif|webp|bmp|svg|avif|ico|tiff?|tga|psd|exr|dpx|heic|heif|jp2|hdr|dds|qoi|mp4|webm|mov|mkv|m4v|avi|wmv|flv|mpe?g|mts|m2ts|ts|3gp|mxf|ogv)$/i;
+  const fileKind = (f) => {
+    const n = f.name || "";
+    if (/\.lumamap$/i.test(n)) return "project";
+    if (/\.json$/i.test(n) || f.type === "application/json") return "json";
+    if (/\.(fs|frag|isf|glsl)$/i.test(n)) return "shader";
+    if (/^audio\//.test(f.type) || /\.(mp3|wav|ogg|oga|m4a|aac|flac|aiff?|opus)$/i.test(n)) return "audio";
+    if (/^(image|video)\//.test(f.type) || MEDIA_EXT.test(n)) return "media";
+    return "other";
+  };
+  /** Dónde cae lo soltado: una casilla de la mesa, una capa de la franja, una superficie, un hueco del escenario o un panel. */
+  const fileTarget = (x, y) => {
+    const el = x == null ? null : document.elementFromPoint(x, y);
+    const cell = el?.closest?.("#layerbar .lbcell[data-sid]");
+    if (cell && surf(cell.dataset.sid)) return { kind: "cell", sid: cell.dataset.sid, col: +cell.dataset.col || 0 };
+    const row = el?.closest?.("#layerbar .lbrow[data-surface]");
+    if (row && surf(row.dataset.surface)) return { kind: "surface", s: surf(row.dataset.surface) };
+    const p = x == null ? null : stagePoint(x, y);
+    if (p && (!el || el.closest("#stage, #ov, canvas"))) { const s = hitSurface(p); return s ? { kind: "surface", s, p } : { kind: "stage", p }; }
+    return { kind: "panel" };
+  };
+  const firstFreeCol = (sid, from = 0) => { const row = S.project.settings.deck.cells[sid] || []; let c = from; while (row[c]) c++; return c; };
+  /** Pone un clip en una casilla (agranda la mesa si hace falta). */
+  const deckPut = (sid, col, clip) => {
+    const D = S.project.settings.deck;
+    if (!surf(sid) || col < 0 || col >= 32) return false;
+    if (col >= D.cols) D.cols = col + 1;
+    const row = D.cells[sid] ||= [];
+    for (let i = 0; i < D.cols; i++) if (row[i] === undefined) row[i] = null;
+    row[col] = cleanClip(clip);
+    return !!row[col];
+  };
+  const mediaClip = (m) => ({ kind: "media", name: (m.name || "Video").replace(/\.[^.]+$/, "").slice(0, 60), mediaId: m.id });
+  /** Lo soltado: archivos (de una carpeta) en el punto x, y de la ventana. Devuelve un resumen (también para las pruebas). */
+  A.dropFiles = async (files, x = null, y = null) => {
+    files = [...(files || [])];
+    if (!files.length) return "";
+    const by = { media: [], project: [], json: [], shader: [], audio: [], other: [] };
+    for (const f of files) by[fileKind(f)].push(f);
+    const t = fileTarget(x, y), out = [];
+    // Proyecto: se abre (guardando antes el actual). Un .json puede ser también un plugin.
+    for (const f of by.json) {
+      let txt = ""; try { txt = await f.text(); } catch {}
+      if (/"lumamap-plugin"/.test(txt)) by.shader.push(Object.assign(f, { _text: txt }));
+      else by.project.push(f);
+    }
+    if (by.project.length) { await openProjectFile(by.project[0]); return "proyecto"; }
+    // Shaders ISF y plugins: se instalan; un shader de animación se pone además donde se soltó.
+    for (const f of by.shader) {
+      try {
+        if (f.size > 200000) throw new Error("archivo demasiado grande para un plugin");
+        const p = installPlugin(f._text ?? await f.text(), f.name);
+        const sid = p.shaders.length ? `${p.id}/0` : null, sh = sid && getShader(sid);
+        const dest = t.kind === "surface" || t.kind === "cell" ? surf(t.s?.id || t.sid) : surf();
+        if (sh && !sh.isf?.usesCamera && dest) { select(dest.id); A.setSource({ type: "shader", shaderId: sid }); }
+        toast(`🧩 Instalado «${p.name}»${sh && dest && !sh.isf?.usesCamera ? ` → «${dest.name}»` : ""}`);
+        out.push("shader");
+      } catch (e) { toast(`${f.name}: ${e.message}`, "err"); }
+    }
+    // Canción: al Asistente, que la escucha y propone el show.
+    if (by.audio.length) { useSong(app, by.audio[0]); out.push("canción"); }
+    if (by.other.length && !by.media.length && !out.length) toast(`«${by.other[0].name}» no es una imagen, un video, una canción ni un proyecto`, "err");
+    if (!by.media.length) return out.join(",");
+    const added = (await importMediaFiles(by.media)).filter(Boolean);
+    if (!added.length) return out.join(",");
+    if (t.kind === "cell") {
+      // En la mesa: la casilla soltada y las siguientes de la fila.
+      let col = t.col;
+      for (const m of added) deckPut(t.sid, col++, mediaClip(m));
+      changed({ panel: true }); commit(); renderBar();
+      toast(added.length > 1 ? `🎬 ${added.length} clips en «${surf(t.sid).name}», desde la casilla ${t.col + 1}` : `🎬 «${mediaClip(added[0]).name}» en la casilla ${t.col + 1} de «${surf(t.sid).name}» · tócala para lanzarla`);
+      return "casilla";
+    }
+    const dest = t.kind === "surface" ? t.s : t.kind === "panel" ? surf() : null;
+    if (dest) {
+      // Sobre una superficie: el primero se ve ya; los demás quedan como clips en su fila de la mesa.
+      select(dest.id);
+      A.setSource({ type: "media", mediaId: added[0].id });
+      let col = firstFreeCol(dest.id);
+      for (const m of added.slice(1)) { if (deckPut(dest.id, col, mediaClip(m))) col = firstFreeCol(dest.id, col + 1); }
+      changed({ panel: true }); commit(); renderBar();
+      toast(added.length > 1 ? `«${dest.name}» muestra «${mediaClip(added[0]).name}»; los otros ${added.length - 1} están en su fila de la mesa` : `«${mediaClip(added[0]).name}» → «${dest.name}»`);
+      return "superficie";
+    }
+    // En un hueco: una superficie nueva por archivo, con su proporción, centradas donde se soltó.
+    const P = S.project, c = t.p || viewCenter(), n = added.length;
+    const hgt = P.height * (n > 1 ? Math.max(0.2, 0.5 / Math.ceil(Math.sqrt(n))) : 0.5), gap = P.width * 0.02;
+    const sizes = added.map(m => { const ar = Math.max(0.2, Math.min(5, (m.width || 16) / (m.height || 9))); return [hgt * ar, hgt]; });
+    const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+    const cw = Math.max(...sizes.map(z => z[0])) + gap, chh = hgt + gap;
+    let last = null;
+    added.forEach((m, i) => {
+      const [w, hh] = sizes[i], cx = c.x + ((i % cols) - (cols - 1) / 2) * cw, cy = c.y + (Math.floor(i / cols) - (rows - 1) / 2) * chh;
+      const s = M.createQuad({ name: uniqueName(mediaClip(m).name.slice(0, 24) || "Video"), corners: M.rectCorners(cx - w / 2, cy - hh / 2, w, hh) });
+      addSurf(P, s, { type: "media", mediaId: m.id });
+      last = s;
+    });
+    select(last.id);
+    changed({ panel: true }); commit(); renderBar();
+    toast(n > 1 ? `${n} superficies nuevas · ajusta las esquinas a la pared` : "Listo · ajusta las esquinas a la pared");
+    return "nueva";
+  };
+  {
+    // Aviso a pantalla completa mientras se arrastra un archivo sobre la ventana.
+    const veil = h("div", { id: "filedrop", "aria-hidden": "true" }, h("div", { class: "fdbox" }, h("b", {}, "Suelta para proyectar"), h("span", {}, "")));
+    document.body.append(veil);
+    const hasFiles = (e) => [...(e.dataTransfer?.types || [])].some(t => t === "Files" || t === "text/uri-list");
+    let leaveT = 0;
+    const say = (x, y) => {
+      const t = fileTarget(x, y);
+      const msg = t.kind === "cell" ? `En la casilla ${t.col + 1} de «${surf(t.sid).name}» (varios: las siguientes)`
+        : t.kind === "surface" ? `En «${t.s.name}»` : t.kind === "stage" ? "Superficie nueva aquí"
+        : surf() ? `En «${surf().name}» (la elegida) · o suéltalo sobre el escenario` : "Superficie nueva";
+      veil.querySelector("span").textContent = msg + " · también proyectos, canciones y shaders";
+      // La superficie (o el hueco) se resalta en el escenario, como al arrastrar desde un panel.
+      const id = t.kind === "surface" ? t.s.id : t.kind === "stage" ? "new" : null;
+      S.dropHover = id; S.dropAt = t.p || null;
+      document.querySelectorAll("#layerbar .drophover").forEach(e => e.classList.remove("drophover"));
+      if (t.kind === "cell") document.querySelector(`#layerbar .lbcell[data-sid="${CSS.escape(t.sid)}"][data-col="${t.col}"]`)?.classList.add("drophover");
+    };
+    const off = () => { veil.classList.remove("on"); S.dropHover = null; S.dropAt = null; document.querySelectorAll("#layerbar .drophover").forEach(e => e.classList.remove("drophover")); };
+    // (siempre se evita lo que haría el navegador: abrir el archivo en lugar de la app y perder el trabajo)
+    addEventListener("dragover", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = "copy";
+      clearTimeout(leaveT); veil.classList.add("on"); say(e.clientX, e.clientY);
+    });
+    addEventListener("dragleave", () => { clearTimeout(leaveT); leaveT = setTimeout(off, 120); });
+    addEventListener("drop", async (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); off();
+      const files = [...(e.dataTransfer.files || [])];
+      if (!files.length) {
+        // Una imagen arrastrada desde una página web sin archivo: se intenta descargar.
+        const url = (e.dataTransfer.getData("text/uri-list") || "").split(/\r?\n/).find(u => /^(https?|data):/i.test(u));
+        if (!url) return;
+        try {
+          const r = await fetch(url); if (!r.ok) throw new Error(String(r.status));
+          const b = await r.blob(); if (!/^(image|video)\//.test(b.type)) throw new Error("no es una imagen");
+          files.push(new File([b], (url.split(/[?#]/)[0].split("/").pop() || "imagen").slice(0, 60) || "imagen", { type: b.type }));
+        } catch { toast("Esa imagen de la web no se deja descargar: guárdala en el equipo y arrástrala desde la carpeta", "err"); return; }
+      }
+      try { await A.dropFiles(files, e.clientX, e.clientY); } catch (err) { toast("No se pudo usar lo soltado: " + (err.message || err), "err"); }
+    });
+  }
   buildChrome();
   buildPerfHud();
   bindStage();

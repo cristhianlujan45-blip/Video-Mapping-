@@ -243,7 +243,7 @@ function animCatalog(app, onPick, { drag = false } = {}) {
     const on = cur?.type === "gen" ? list.find(a => a.gen === cur.gen && a.color === cur.color && a.color2 === cur.color2)?.id
       : cur?.type === "shader" ? list.find(a => a.shader === cur.shaderId)?.id : null;
     grid.append(list.length ? tiles(list.map(a => ({ id: a.id, label: a.name, img: () => animThumb(a) })), { value: on, cols: 4, onPick: (id) => onPick(ANIM_LIBRARY.find(x => x.id === id)),
-      drag: drag ? (it) => { const a = ANIM_LIBRARY.find(x => x.id === it.id); return { label: a.name, apply: (app) => applyAnim(app, a) }; } : null }) : hint("Ninguna animación con ese nombre."));
+      drag: drag ? (it) => { const a = ANIM_LIBRARY.find(x => x.id === it.id); return { label: a.name, clip: a.shader ? { kind: "shader", name: a.name, shaderId: a.shader, id: a.id } : a.gen ? { kind: "anim", name: a.name, gen: a.gen, color: a.color, color2: a.color2, speed: a.speed, scale: a.scale, fx: a.fx || null, id: a.id } : null, apply: (app) => applyAnim(app, a) }; } : null }) : hint("Ninguna animación con ese nombre."));
   };
   const nRecent = recentAnims().length;
   if (animUI.cat === RECENT_TAB && !nRecent) animUI.cat = FEATURED_TAB;
@@ -730,7 +730,7 @@ const content = {
       const grid = h("div", { class: "mediagrid" });
       for (const m of app.S.project.media) {
         const cell = mediaCell(m, { on: src.mediaId === m.id, onClick: () => A.setSource({ type: "media", mediaId: m.id }) });
-        draggable(cell, () => ({ label: m.name, img: m.thumb || "", apply: (app) => app.actions.setSource({ type: "media", mediaId: m.id }) }));
+        draggable(cell, () => ({ label: m.name, img: m.thumb || "", clip: { kind: "media", name: m.name, mediaId: m.id }, apply: (app) => app.actions.setSource({ type: "media", mediaId: m.id }) }));
         let pressT = 0;
         cell.addEventListener("pointerdown", () => { pressT = setTimeout(() => A.removeMedia(m.id), 700); });
         cell.addEventListener("pointerup", () => clearTimeout(pressT));
@@ -761,7 +761,7 @@ const content = {
     if (src.type === "gen") {
       wrap.append(animCatalog(app, (a) => applyAnim(app, a), { drag: true }));
       wrap.append(fold(`Animaciones base (${GENERATORS.length})`, false,
-        tiles(GENERATORS.map(g => ({ id: g.id, label: g.name, img: () => genThumb(g.id) })), { value: src.gen, cols: 4, onPick: (id) => A.setSource({ gen: id }), drag: (it) => ({ label: it.label, apply: (app) => app.actions.setSource({ type: "gen", gen: it.id }) }) })));
+        tiles(GENERATORS.map(g => ({ id: g.id, label: g.name, img: () => genThumb(g.id) })), { value: src.gen, cols: 4, onPick: (id) => A.setSource({ gen: id }), drag: (it) => ({ label: it.label, clip: { kind: "anim", name: it.label, gen: it.id }, apply: (app) => app.actions.setSource({ type: "gen", gen: it.id }) }) })));
       wrap.append(section("Colores",
         swatches({ label: "Color principal", value: src.color, onChange: (c) => app.edit(() => { src.color = c; }) }),
         swatches({ label: "Color secundario", value: src.color2, onChange: (c) => app.edit(() => { src.color2 = c; }) }),
@@ -825,7 +825,7 @@ const content = {
         cameraPicker(app, src.camId || "", (v) => app.actions.setSource({ camId: v }))));
       if (src.bodyMode !== "persona") {
         wrap.append(section("Animación dentro del cuerpo",
-          tiles(GENERATORS.map(g => ({ id: g.id, label: g.name, img: () => genThumb(g.id) })), { value: src.gen, cols: 4, onPick: (id) => A.setSource({ gen: id }), drag: (it) => ({ label: it.label, apply: (app) => app.actions.setSource({ type: "gen", gen: it.id }) }) }),
+          tiles(GENERATORS.map(g => ({ id: g.id, label: g.name, img: () => genThumb(g.id) })), { value: src.gen, cols: 4, onPick: (id) => A.setSource({ gen: id }), drag: (it) => ({ label: it.label, clip: { kind: "anim", name: it.label, gen: it.id }, apply: (app) => app.actions.setSource({ type: "gen", gen: it.id }) }) }),
           swatches({ label: "Color principal (contorno)", value: src.color, onChange: (c) => app.edit(() => { src.color = c; }) }),
           swatches({ label: "Color secundario", value: src.color2, onChange: (c) => app.edit(() => { src.color2 = c; }) }),
           slider({ label: "Velocidad", min: 0, max: 4, step: 0.05, value: src.speed, def: 1, fmt: (v) => v.toFixed(2) + "×", onInput: (v) => app.edit(() => { src.speed = v; }) })));
