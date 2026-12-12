@@ -3824,7 +3824,7 @@ function updateModebar() {
 app.updateModebar = updateModebar;
 
 /* ---- Monitor de «Salida» (diseño grande): lo que sale de verdad, sin asas ni rejilla ---- */
-const mon = { o: null, w: 0, h: 0, last: 0, on: true };
+const mon = { o: null, w: 0, h: 0, last: 0, on: true, cost: 0 };
 try { mon.on = localStorage.getItem("lumamap:monitor") !== "0"; } catch {}
 function monFree() { if (!mon.o) return; mon.o.comp.dispose(); mon.o.r.gl.getExtension("WEBGL_lose_context")?.loseContext(); mon.o.canvas.remove(); mon.o = null; }
 function renderMonitor() {
@@ -3842,11 +3842,14 @@ function renderMonitor() {
     h("div", { class: "mview", title: "Lo que sale por el proyector ahora mismo (con el brillo general, el apagón y los efectos de pantalla)" }));
   box.style.setProperty("--mar", `${S.project.width}/${S.project.height}`);
 }
-/** Un fotograma del monitor, como mucho 12 por segundo (4 con shaders o 3D pesados). */
+/**
+ * Un fotograma del monitor, como mucho 12 por segundo (4 con shaders o 3D pesados), y nunca más
+ * del ~7 % del tiempo: mide lo que tarda y espera 14 veces eso (en un PC sin tarjeta gráfica, 1-2 por segundo).
+ */
 function tickMonitor(now) {
   const box = $("#monitor");
   if (!box || !bigLayout() || !mon.on || document.hidden) { if (mon.o && (!mon.on || !bigLayout())) monFree(); return; }
-  if (now - mon.last < (heavyOnScreen() ? 250 : 83)) return;
+  if (now - mon.last < Math.min(1000, Math.max(heavyOnScreen() ? 250 : 83, mon.cost * 14))) return;
   mon.last = now;
   const P = S.project;
   if (mon.o && (mon.w !== P.width || mon.h !== P.height)) monFree();
@@ -3858,7 +3861,9 @@ function tickMonitor(now) {
     box.style.setProperty("--mar", `${P.width}/${P.height}`);
     view.append(mon.o.canvas);
   }
-  try { renderOff(mon.o, now); } catch (e) { console.warn("monitor", e); }
+  const t0 = performance.now();
+  try { renderOff(mon.o, now); mon.o.r.gl.finish?.(); } catch (e) { console.warn("monitor", e); }
+  mon.cost = mon.cost * 0.7 + (performance.now() - t0) * 0.3;
   const scr = offScreen();
   const tag = box.querySelector(".mscr");
   if (tag) tag.textContent = scr ? `· P${scr}` : "";
