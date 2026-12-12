@@ -4,7 +4,7 @@
 import { createServer, startHttps } from "../server/index.js";
 import { test, report, setOnFail, setParts } from "./harness.js";
 // Tanda 2 (PART=2): móviles, plugins, VJ y lo de Resolume; la tanda 1 (PART=1) es el resto.
-setParts(/^(Soltar archivos|Proyección por pantalla|Sobreponer y efectos|Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
+setParts(/^(Estudio de VJ|Soltar archivos|Proyección por pantalla|Sobreponer y efectos|Objetos 3D|Diseño lujoso|Diseño tipo Resolume|Mesa y toda la salida|Marcos y líneas|Salida por red|Sin fallos callados|Varias formas a la vez|Escenas y show|3D para proyectar|móvil como cámara|móvil por cable|plugins:|VJ automático|como Resolume|plugins en 4K|comparador|móvil: nada amontonado|como TouchDesigner|Estudio de shaders|Spout|Mosaico|Videos HAP|Formas para animaciones|Nuevo proyecto: se le|Cámaras: buscar USB|Muchas pantallas|Arrastrar con el ratón|Micrófono: elegir|Cámara principal|Efectos ordenados)/);
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -3428,13 +3428,14 @@ await test("Diseño lujoso: temas de color en el menú (se recuerdan), cabecera 
   // Barra lateral del escritorio: títulos de grupo antes de sus pestañas.
   const grps = await page.locator("#dock .dockgrp").allTextContents();
   assert.deepEqual(grps.slice(0, 2), ["Crear", "Show"]);
-  // Tema por defecto: Champán (sin atributo) con el oro como acento.
+  // Tema por defecto: Estudio (grafito y naranja, como una cabina de VJ).
   const acc = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--acc").trim());
-  assert.equal(await acc(), "#d9b36c");
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "estudio");
+  assert.equal(await acc(), "#ff8a3d");
   await page.evaluate(() => window.__lumamap.openTab("menu"));
   const sec = page.locator("#panelBody .sec", { hasText: "Apariencia" });
   await sec.waitFor();
-  assert.equal(await sec.locator(".theme").count(), 4);
+  assert.equal(await sec.locator(".theme").count(), 5);
   await sec.locator('.theme[data-theme="zafiro"]').click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "zafiro");
   assert.equal(await acc(), "#8fb8ff");
@@ -3443,6 +3444,8 @@ await test("Diseño lujoso: temas de color en el menú (se recuerdan), cabecera 
   await page.locator('#panelBody .theme[data-theme="champan"]').click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), undefined);
   assert.equal(await acc(), "#d9b36c");
+  await page.locator('#panelBody .theme[data-theme="estudio"]').click();
+  assert.equal(await acc(), "#ff8a3d");
   // El menú está numerado del 1 al 9, en orden.
   const nums = (await page.locator("#panelBody > div > .sec > h3").allTextContents()).map(t => parseInt(t)).filter(n => n);
   assert.deepEqual(nums, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -3660,6 +3663,46 @@ await test("Soltar archivos desde una carpeta: en un hueco crea superficie, sobr
       import("./js/plugins.js").then(M => M.removePlugin?.("isf-prueba-soltar")); }, sid);
   }
 });
+await test("Estudio de VJ: monitor de salida en directo, mesa de clips con miniaturas grandes, divisor para su altura y controles compactos o amplios", async () => {
+  await page.evaluate(() => window.__lumamap.openTab(null));
+  if (!(await page.evaluate(() => document.body.classList.contains("rlayout")))) return;   // solo en pantallas grandes
+  // Monitor: un lienzo con lo que sale (no la vista con asas) que se va dibujando.
+  await page.waitForFunction(() => !!window.__lumamap.monitorCanvas?.(), null, { timeout: 5000 });
+  const m = await page.evaluate(() => { const c = window.__lumamap.monitorCanvas(); return { inBox: !!c.closest("#monitor"), w: c.width, h: c.height, P: window.__lumamap.S.project }; });
+  assert.ok(m.inBox, "dentro del monitor");
+  assert.ok(Math.abs(m.w / m.h - m.P.width / m.P.height) < 0.03, "con la forma de la salida: " + m.w + "×" + m.h);
+  // Ocultarlo libera la tarjeta gráfica; volver a verlo lo crea de nuevo.
+  await page.locator('#monitor [data-mon="toggle"]').click();
+  assert.equal(await page.evaluate(() => window.__lumamap.monitorCanvas()), null);
+  assert.ok(await page.locator("#monitor.off").count(), "oculto");
+  await page.locator('#monitor [data-mon="toggle"]').click();
+  await page.waitForFunction(() => !!window.__lumamap.monitorCanvas?.(), null, { timeout: 5000 });
+  // Compacto por defecto: casillas 16:9 grandes.
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.density), "compacta");
+  const cell = await page.locator("#layerbar .lbcell").first().boundingBox();
+  assert.ok(cell.width >= 56 && Math.abs(cell.width / cell.height - 16 / 9) < 0.1, "casilla 16:9: " + cell.width + "×" + cell.height);
+  assert.ok(await page.evaluate(() => { const l = document.querySelector("#layerbar .lblist"); return l.scrollWidth <= l.clientWidth + 1; }), "todas las columnas caben sin desplazar");
+  // Divisor: arrastrar hacia arriba da más altura a la mesa y se recuerda.
+  const bar0 = (await page.locator("#layerbar").boundingBox()).height;
+  const sp = await page.locator("#lbsplit").boundingBox();
+  await page.mouse.move(sp.x + sp.width / 2, sp.y + 3); await page.mouse.down();
+  await page.mouse.move(sp.x + sp.width / 2, sp.y - 120, { steps: 5 }); await page.mouse.up();
+  const bar1 = (await page.locator("#layerbar").boundingBox()).height;
+  assert.ok(bar1 > bar0 + 80, `más alta: ${bar0} → ${bar1}`);
+  assert.ok(+(await page.evaluate(() => localStorage.getItem("lumamap:lbh"))) > 0, "recordada");
+  await page.locator("#lbsplit").dblclick();   // doble clic: altura normal
+  assert.equal(await page.evaluate(() => localStorage.getItem("lumamap:lbh")), null);
+  // Amplia: vuelven los controles grandes; y otra vez compacta.
+  await page.evaluate(() => window.__lumamap.openTab("menu"));
+  const pick = page.locator('#panelBody [data-density="pick"]');
+  await pick.locator("button", { hasText: "Amplia" }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.density), "amplia");
+  assert.equal(Math.round((await page.locator("#layerbar .lbcell").first().boundingBox()).width), 76, "casillas fijas en amplia");
+  await page.locator('#panelBody [data-density="pick"] button', { hasText: "Compacta" }).click();
+  assert.equal(await page.evaluate(() => localStorage.getItem("lumamap:density")), "compacta");
+  await page.evaluate(() => window.__lumamap.openTab(null));
+});
+
 await test("sin errores de JavaScript", () => assert.deepEqual(errors, []));
 
 await browser.close();

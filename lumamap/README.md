@@ -18,6 +18,10 @@ cualquier navegador moderno.
 4. **Proyectar** → pantalla externa (HDMI/USB-C), ventana de salida o pantalla
    completa en el mismo dispositivo (para modo espejo o Chromecast).
 
+## Aspecto de estudio
+
+En el ordenador, LumaMap se ve como una cabina de VJ: tema «Estudio» (grafito y naranja), controles compactos, la mesa de clips abajo con miniaturas 16:9 que se reparten el ancho, un divisor para darle más altura y un monitor de «Salida» con lo que sale por el proyector (se puede ocultar para ahorrar tarjeta gráfica). En Menú → Apariencia se elige otro tema o los controles «Amplios» de antes. Es un diseño propio: no copia iconos, colores ni pantallas de ningún otro programa.
+
 ## Arrastrar y soltar
 
 Arrastra fotos y videos desde una carpeta a la ventana: sobre una superficie se ven en ella (varios: el resto queda en su fila de la mesa de clips), en un hueco del escenario se crea una superficie con su forma, y en una casilla de la mesa quedan como clips. También proyectos (.lumamap/.json), canciones (show automático) y shaders .fs. Dentro de la app, la biblioteca, las animaciones y los efectos se arrastran igual al escenario o a una casilla.

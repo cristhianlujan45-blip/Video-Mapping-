@@ -2,7 +2,7 @@
 // Contenido de los paneles del editor. Cada panel recibe la API `app`
 // (estado + acciones de editor.js) y devuelve un nodo DOM.
 import * as Updater from "./updater.js";
-import { THEMES, getTheme, applyTheme } from "./theme.js";
+import { THEMES, getTheme, applyTheme, DENSITIES, getDensity, applyDensity } from "./theme.js";
 import { OBJECTS_3D, OBJECT_KEYS, OBJ_PALETTES, OBJ_STYLES, objectIcon } from "./objects3d.js";
 import {
   GENERATORS, ANIM_LIBRARY, ANIM_CATEGORIES, catLabel, FX_LIBRARY, FX_CATEGORIES, fxCatLabel, COLORMAPS, RECORD_QUALITIES, BLEND_MODES, BORDER_ANIMS, AUDIO_TARGETS, AUDIO_BANDS,
@@ -1597,7 +1597,9 @@ const menu = {
       section("5 · Apariencia",
         hint("El color de la interfaz. No cambia lo que se proyecta."),
         h("div", { class: "themes" }, ...THEMES.map(t => h("button", { class: `theme ${getTheme() === t.id ? "on" : ""}`, "data-theme": t.id, onclick: () => { applyTheme(t.id); app.renderPanel(); toast(`Tema «${t.name}»`); } },
-          h("span", { class: "tsw" }, ...t.sw.map(c => h("i", { style: { background: c } }))), h("b", {}, t.name), h("small", {}, t.desc))))),
+          h("span", { class: "tsw" }, ...t.sw.map(c => h("i", { style: { background: c } }))), h("b", {}, t.name), h("small", {}, t.desc)))),
+        h("div", { class: "lbl" }, "Tamaño de los controles (en el ordenador)"),
+        h("div", { "data-density": "pick" }, segmented({ options: DENSITIES, value: getDensity(), onChange: (v) => { applyDensity(v); app.renderPanel(); app.renderLayerbar?.(); dispatchEvent(new Event("resize")); toast(v === "amplia" ? "Controles grandes" : "Controles compactos, como en cabina"); } }))),
       section("6 · Modo profesional",
         toggle({ label: S.pro ? "Modo profesional (activado)" : "Modo profesional", hint: "Todo lo de siempre (Escenas y show, 3D, Luces, Interactivo, Asistente…) está en los dos modos. El profesional solo añade lo técnico:", value: S.pro, onChange: (v) => app.setPro(v) }),
         h("div", { class: "promodes" },

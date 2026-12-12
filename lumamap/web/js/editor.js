@@ -3630,6 +3630,8 @@ function buildChrome() {
   buildDock();
   applyLayout();
   addEventListener("resize", () => applyLayout());
+  setupSplit();
+  renderMonitor();
   // Qué clip suena en la franja de capas (sin redibujarla entera).
   setInterval(() => { if (bigLayout()) paintLayerbar(document.getElementById("layerbar"), app); }, 200);
   const vb = $("#viewbar");
@@ -3820,6 +3822,70 @@ function updateModebar() {
   mb.classList.toggle("show", show && !S.projecting);
 }
 app.updateModebar = updateModebar;
+
+/* ---- Monitor de «Salida» (diseño grande): lo que sale de verdad, sin asas ni rejilla ---- */
+const mon = { o: null, w: 0, h: 0, last: 0, on: true };
+try { mon.on = localStorage.getItem("lumamap:monitor") !== "0"; } catch {}
+function monFree() { if (!mon.o) return; mon.o.comp.dispose(); mon.o.r.gl.getExtension("WEBGL_lose_context")?.loseContext(); mon.o.canvas.remove(); mon.o = null; }
+function renderMonitor() {
+  const box = $("#monitor");
+  if (!box) return;
+  box.innerHTML = "";
+  box.classList.toggle("off", !mon.on);
+  const tag = h("span", { class: "mscr" }, "");
+  box.append(h("div", { class: "mhead" }, h("i", { class: "mdot" }), h("span", {}, "Salida"), tag, h("span", { class: "grow" }),
+    h("button", { title: mon.on ? "Ocultar el monitor (ahorra tarjeta gráfica)" : "Ver lo que sale por el proyector", "data-mon": "toggle", onclick: () => {
+      mon.on = !mon.on; try { localStorage.setItem("lumamap:monitor", mon.on ? "1" : "0"); } catch {}
+      if (!mon.on) monFree();
+      renderMonitor();
+    } }, mon.on ? "Ocultar" : "Ver")),
+    h("div", { class: "mview", title: "Lo que sale por el proyector ahora mismo (con el brillo general, el apagón y los efectos de pantalla)" }));
+  box.style.setProperty("--mar", `${S.project.width}/${S.project.height}`);
+}
+/** Un fotograma del monitor, como mucho 12 por segundo (4 con shaders o 3D pesados). */
+function tickMonitor(now) {
+  const box = $("#monitor");
+  if (!box || !bigLayout() || !mon.on || document.hidden) { if (mon.o && (!mon.on || !bigLayout())) monFree(); return; }
+  if (now - mon.last < (heavyOnScreen() ? 250 : 83)) return;
+  mon.last = now;
+  const P = S.project;
+  if (mon.o && (mon.w !== P.width || mon.h !== P.height)) monFree();
+  if (!mon.o) {
+    const view = box.querySelector(".mview");
+    if (!view) return;
+    try { mon.o = offscreenRenderer(false, 200); } catch { mon.on = false; renderMonitor(); return; }
+    mon.w = P.width; mon.h = P.height;
+    box.style.setProperty("--mar", `${P.width}/${P.height}`);
+    view.append(mon.o.canvas);
+  }
+  try { renderOff(mon.o, now); } catch (e) { console.warn("monitor", e); }
+  const scr = offScreen();
+  const tag = box.querySelector(".mscr");
+  if (tag) tag.textContent = scr ? `· P${scr}` : "";
+  box.classList.toggle("black", !!S.blackout || S.master <= 0);
+}
+app.monitorCanvas = () => mon.o?.canvas || null;
+
+/* ---- Divisor entre la vista y la mesa de clips ---- */
+function setupSplit() {
+  const sp = $("#lbsplit"), bar = $("#layerbar");
+  if (!sp || !bar) return;
+  const setH = (px) => { bar.style.setProperty("--lbh", px + "px"); bar.classList.add("sized"); };
+  try { const v = +localStorage.getItem("lumamap:lbh"); if (v > 0) setH(v); } catch {}
+  sp.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); sp.setPointerCapture?.(e.pointerId); sp.classList.add("drag");
+    const y0 = e.clientY, h0 = bar.getBoundingClientRect().height, max = $("#center").getBoundingClientRect().height * 0.75;
+    const move = (ev) => setH(Math.round(Math.max(60, Math.min(max, h0 + (y0 - ev.clientY)))));
+    const up = () => {
+      sp.classList.remove("drag"); sp.removeEventListener("pointermove", move); sp.removeEventListener("pointerup", up); sp.removeEventListener("pointercancel", up);
+      try { localStorage.setItem("lumamap:lbh", String(Math.round(bar.getBoundingClientRect().height))); } catch {}
+      dispatchEvent(new Event("resize"));
+    };
+    sp.addEventListener("pointermove", move); sp.addEventListener("pointerup", up); sp.addEventListener("pointercancel", up);
+  });
+  sp.addEventListener("dblclick", () => { bar.classList.remove("sized"); bar.style.removeProperty("--lbh"); try { localStorage.removeItem("lumamap:lbh"); } catch {} dispatchEvent(new Event("resize")); });
+}
 
 /** Diseño grande (tipo Resolume): pantallas de ordenador a partir de 1100 × 640. */
 const bigLayout = () => document.body.classList.contains("rlayout");
@@ -4141,6 +4207,7 @@ function tick(now) {
   // Protección de la tarjeta: con shaders en pantalla, tirones muy largos → menos resolución antes de que Windows la reinicie.
   gpuWatch.hidden = document.hidden;
   gpuWatch.frame(now, heavyOnScreen());
+  tickMonitor(now);
   const rb = $("#recBadge");
   if (S.rec) {
     renderOff(S.rec.o, now);

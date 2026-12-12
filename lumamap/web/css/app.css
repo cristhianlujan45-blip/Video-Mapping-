@@ -10,6 +10,13 @@
   --r:14px; --tap:48px;
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
+/* Tema «Estudio»: grafito neutro con naranja, como una cabina de VJ (el verde marca lo que suena). */
+html[data-theme="estudio"]{
+  --bg:#0f0f10; --bg2:#1a1a1b; --bg3:#252527; --bg4:#323235; --line:#2e2e31; --line2:#414145;
+  --tx:#ececec; --dim:#9a9a9f; --acc:#ff8a3d; --acc-hi:#ffb27d; --acc-lo:#d9631c; --acc2:#3ddc84;
+  --on-acc:#1a0b00; --glow:rgba(255,138,61,.22); --soft:rgba(255,138,61,.08);
+  --cta:linear-gradient(180deg,#ff9a55,#e8691f);
+}
 /* Tema «Zafiro»: azul medianoche con plata y azul hielo. */
 html[data-theme="zafiro"]{
   --bg:#080b12; --bg2:#0e131d; --bg3:#151c2a; --bg4:#1f2838; --line:#263044; --line2:#334058;
@@ -1496,3 +1503,76 @@ body.perfmode #top .tgrp{display:none!important;}
 #filedrop .fdbox b{font-size:20px;}
 #filedrop .fdbox span{font-size:14px;opacity:.9;}
 #empty .dropnote{font-size:13px;opacity:.85;margin-top:-4px;}
+
+/* ======================================================================
+   Densidad «compacta» (estudio de VJ), solo en el diseño grande:
+   letra y controles más pequeños, esquinas casi rectas, mesa de clips
+   alta con miniaturas grandes 16:9, divisor para subirla o bajarla y
+   un monitor de «Salida» en directo sobre los ajustes.
+   ====================================================================== */
+html[data-density="compacta"] body.rlayout{font-size:13px;--r:6px;}
+html[data-density="compacta"] body.rlayout #top{padding:3px 6px;gap:3px;box-shadow:none;}
+html[data-density="compacta"] body.rlayout #top .tb{height:32px;min-width:32px;border-radius:5px;}
+html[data-density="compacta"] body.rlayout #top .tgrp{border-radius:7px;padding:2px;}
+html[data-density="compacta"] body.rlayout #top .tgrp .tb{height:30px;border-radius:5px;font-size:12px;}
+html[data-density="compacta"] body.rlayout #top .title{font-size:14px;}
+html[data-density="compacta"] body.rlayout .cta{height:32px;border-radius:5px;padding:0 12px;font-size:13px;box-shadow:none;}
+html[data-density="compacta"] body.rlayout #dock{width:70px;}
+html[data-density="compacta"] body.rlayout #dock button{padding:6px 2px 5px;font-size:10px;gap:2px;}
+html[data-density="compacta"] body.rlayout #dock .ic{width:20px;height:20px;}
+html[data-density="compacta"] body.rlayout #panel{width:340px;}
+html[data-density="compacta"] body.rlayout #panelHead{padding:6px 10px 2px;}
+html[data-density="compacta"] body.rlayout #panelHead h2{font-size:14px;}
+html[data-density="compacta"] body.rlayout #panelHead .btn.icon{width:30px;height:30px;}
+html[data-density="compacta"] body.rlayout #panel .btn{min-height:32px;border-radius:5px;padding:0 10px;font-size:12.5px;}
+html[data-density="compacta"] body.rlayout #panel .btn.icon{width:32px;padding:0;}
+html[data-density="compacta"] body.rlayout #panel .seg{border-radius:6px;padding:2px;gap:2px;margin:2px 0 8px;}
+html[data-density="compacta"] body.rlayout #panel .seg button{min-height:28px;border-radius:4px;font-size:12px;}
+html[data-density="compacta"] body.rlayout #panel .sec{padding:7px 0;}
+html[data-density="compacta"] body.rlayout #panel .sec h3{font-size:10.5px;margin-bottom:6px;}
+html[data-density="compacta"] body.rlayout .inspbtns .btn{min-height:44px;font-size:11.5px;}
+html[data-density="compacta"] body.rlayout .lbhead{padding:3px 6px;gap:6px;}
+html[data-density="compacta"] body.rlayout .lbhead .btn{min-height:26px;padding:0 8px;border-radius:4px;font-size:12px;}
+html[data-density="compacta"] body.rlayout .lbfade .seg button{min-height:24px;padding:2px 7px;font-size:11px;}
+html[data-density="compacta"] body.rlayout .lbname{width:250px;border-radius:4px;}
+html[data-density="compacta"] body.rlayout .lbrow.ingroup .lbname{width:236px;}
+html[data-density="compacta"] body.rlayout .lbname .btn.icon{width:24px;height:24px;min-height:24px;}
+/* Las casillas se reparten el ancho (sin barra de desplazamiento) y guardan la forma 16:9, hasta 150 px. */
+html[data-density="compacta"] body.rlayout .lbcolbtn{flex:1 1 0;width:auto;min-width:56px;max-width:150px;height:22px;border-radius:3px;font-size:11px;}
+html[data-density="compacta"] body.rlayout .lbcell{flex:1 1 0;width:auto;min-width:56px;max-width:150px;height:auto;aspect-ratio:16/9;border-radius:3px;}
+html[data-density="compacta"] body.rlayout .lbcell .nm{font-size:10.5px;padding:1px 4px;}
+html[data-density="compacta"] body.rlayout .lbrow{gap:3px;margin-bottom:3px;}
+html[data-density="compacta"] body.rlayout .lbsel{border-radius:4px;padding:2px 5px;}
+
+/* Lo que suena: verde, con una barrita arriba (se ve desde lejos en la cabina). */
+body.rlayout .lbcell.live::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:#3ddc84;}
+
+/* Divisor entre la vista y la mesa de clips: arrastrar para darle más o menos altura. */
+#lbsplit{display:none;}
+body.rlayout #lbsplit{display:block;flex:none;height:6px;cursor:row-resize;background:var(--bg);border-top:1px solid var(--line);position:relative;touch-action:none;}
+body.rlayout #lbsplit::after{content:"";position:absolute;left:50%;top:2px;width:44px;height:2px;margin-left:-22px;border-radius:2px;background:var(--line2);}
+body.rlayout #lbsplit:hover::after,body.rlayout #lbsplit.drag::after{background:var(--acc);}
+body.rlayout #layerbar.sized{max-height:none;height:var(--lbh);}
+
+/* Monitor de «Salida»: lo que de verdad sale por el proyector, sin asas ni rejilla. */
+#monitor{display:none;}
+body.rlayout #monitor{display:flex;flex-direction:column;flex:none;padding:6px 8px 4px;border-bottom:1px solid var(--line);background:var(--bg);}
+#monitor .mhead{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:4px;}
+#monitor .mhead .grow{flex:1;}
+#monitor .mhead button{font:inherit;font-size:11px;letter-spacing:0;text-transform:none;color:var(--dim);padding:2px 6px;border-radius:4px;background:var(--bg3);}
+#monitor .mhead button:hover{color:var(--tx);}
+#monitor .mdot{width:8px;height:8px;border-radius:50%;background:#3ddc84;box-shadow:0 0 6px #3ddc84;}
+#monitor.black .mdot{background:var(--danger);box-shadow:none;}
+#monitor .mview{position:relative;background:#000;border:1px solid var(--line);aspect-ratio:var(--mar,16/9);max-height:200px;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+#monitor .mview canvas{width:100%;height:100%;object-fit:contain;display:block;}
+#monitor.off .mview{display:none;}
+html[data-density="compacta"] body.rlayout #panelBody{font-size:13px;}
+html[data-density="compacta"] body.rlayout .sl-head{font-size:12.5px;}
+html[data-density="compacta"] body.rlayout .sl-head output{font-size:12px;}
+html[data-density="compacta"] body.rlayout .slider{margin:4px 0 8px;}
+html[data-density="compacta"] body.rlayout #panel .seg button{padding:0 3px;font-size:11.5px;line-height:1.15;min-width:0;overflow:hidden;}
+html[data-density="compacta"] body.rlayout #selbar{border-radius:6px;padding:3px;gap:3px;}
+html[data-density="compacta"] body.rlayout #selbar .btn.icon{width:32px;height:32px;min-height:32px;border-radius:4px;}
+html[data-density="compacta"] body.rlayout #modebar .btn{min-height:30px;border-radius:4px;}
+html[data-density="compacta"] body.rlayout #viewbar button{width:34px;height:34px;border-radius:5px;}
+html[data-density="compacta"] body.rlayout #panel .seg:has(> button:nth-child(6)){grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));}
