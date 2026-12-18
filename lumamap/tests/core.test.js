@@ -676,4 +676,17 @@ test("abrir un proyecto dañado: se deja fuera solo lo roto y la proyección no 
   assert.deepEqual(M.typedMerge({ a: 1, b: "x", c: false }, { a: "2", b: 3, c: true, d: [1] }), { a: 2, b: "3", c: true, d: [1] });
 });
 
+await test("animaciones de los paquetes (shader) nunca quedan como generador vacío (pantalla blanca)", () => {
+  const sh = M.sourceOfAnim({ name: "Túnel infinito", shader: "pro-generativos/0" });
+  assert.equal(sh.type, "shader"); assert.equal(sh.shaderId, "pro-generativos/0");
+  const g = M.sourceOfAnim(M.ANIM_LIBRARY.find(a => a.gen && a.gen !== "calib"));
+  assert.equal(g.type, "gen"); assert.ok(g.gen in M.GEN_INDEX);
+  // Proyecto guardado con un «gen» que no existe: se abre con una animación válida.
+  const P = M.TEMPLATES.screen.build(); const s = P.surfaces[0];
+  const sc = P.scenes[0]; const id = s ? s.id : Object.keys(sc.looks)[0];
+  if (id) { sc.looks[id] = { ...(sc.looks[id] || M.createLook()), source: { type: "gen" } }; delete sc.looks[id].source.gen;
+    const N = M.normalizeProject(JSON.parse(JSON.stringify(P)));
+    assert.ok(N.scenes[0].looks[id].source.gen in M.GEN_INDEX); }
+});
+
 report();

@@ -408,6 +408,13 @@ export const DEFAULT_SOURCE = () => ({
   strokes: [],
 });
 
+/** Fuente para una animación de la biblioteca: las de los paquetes (🧩) son shaders ISF, las demás generadores.
+ *  Ponerle a una de shader `{type:"gen"}` deja la superficie en blanco: usa siempre esto. */
+export function sourceOfAnim(a) {
+  if (a?.shader) return { type: "shader", shaderId: a.shader, shaderParams: {}, speed: 1 };
+  return { type: "gen", gen: a?.gen || "plasma", color: a?.color, color2: a?.color2, speed: a?.speed ?? 1, scale: a?.scale ?? 1 };
+}
+
 export function createLook(source = {}) {
   return {
     source: { ...DEFAULT_SOURCE(), ...source },
@@ -1329,6 +1336,9 @@ export function normalizeProject(json) {
       const base = createLook();
       sc.looks[id] = { ...typedMerge(base, l), source: typedMerge(base.source, l.source),
         fx: typedMerge(base.fx, l.fx), audio: typedMerge(base.audio, l.audio), play: normalizePlay(l.play) };
+      // Un generador que no existe (p. ej. una animación de shader guardada como «gen» por error) se veía en blanco.
+      const src = sc.looks[id].source;
+      if (src.type === "gen" && !(src.gen in GEN_INDEX)) src.gen = "plasma";
       const n = sc.looks[id].next;
       sc.looks[id].next = n && typeof n === "object" && n.source && typeof n.source === "object" ? { source: typedMerge(base.source, n.source), fx: n.fx ? typedMerge(base.fx, n.fx) : null, fit: typeof n.fit === "string" ? n.fit : null } : null;
       sc.looks[id].stack = normalizeStack(l.stack, base);

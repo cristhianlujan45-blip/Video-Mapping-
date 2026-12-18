@@ -59,7 +59,7 @@ function contentLook(P, cfg) {
     Object.assign(look.source, { type: "text", text: cfg.text || "HOLA", textColor: "#9ff6ff" });
   } else {
     const a = M.ANIM_LIBRARY.find(x => x.name === cfg.anim) || M.ANIM_LIBRARY.find(x => /galaxia/i.test(x.name)) || M.ANIM_LIBRARY[0];
-    Object.assign(look.source, { type: "gen", gen: a.gen, color: a.color, color2: a.color2, speed: a.speed, scale: a.scale });
+    look.source = { ...look.source, ...M.sourceOfAnim(a) };
     fx.lumaKey = 0.06;
   }
   // Holograma: negro puro alrededor (invisible en la lámina), más brillo y contraste.

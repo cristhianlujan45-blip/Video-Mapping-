@@ -117,7 +117,7 @@ export function applyPlan(app, plan) {
     if (sec.lights) sc.lights = findFx(sec.lights)?.id || null;
     const item = M.ANIM_LIBRARY.find(a => a.name === sec.animation);
     for (const s of P.surfaces) {
-      const look = M.createLook(item ? { type: "gen", gen: item.gen, color: item.color, color2: item.color2, speed: item.speed ?? 1, scale: item.scale ?? 1 } : { type: "gen", gen: "plasma" });
+      const look = M.createLook(M.sourceOfAnim(item));
       if (sec.audio) look.audio = { enabled: true, band: "bass", target: "brightness", amount: 1 };
       sc.looks[s.id] = look;
     }

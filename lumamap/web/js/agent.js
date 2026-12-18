@@ -203,7 +203,9 @@ const HANDLERS = {
   set_animation(app, { name, surface }) {
     const a = ANIM_LIBRARY.find(x => strip(x.name) === strip(name)) || ANIM_LIBRARY.find(x => strip(x.name).includes(strip(name))) || fail(`No hay ninguna animación «${name}» (mira list_animations)`);
     const s = targetSurface(app, surface);
-    app.actions.setSource({ type: "gen", gen: a.gen, color: a.color, color2: a.color2, speed: a.speed, scale: a.scale });
+    // Las de los paquetes (🧩) son shaders ISF: ponerlas como generador dejaba la superficie en blanco.
+    if (a.shader) app.actions.setSource({ type: "shader", shaderId: a.shader, shaderParams: {}, speed: 1 });
+    else app.actions.setSource({ type: "gen", gen: a.gen, color: a.color, color2: a.color2, speed: a.speed, scale: a.scale });
     if (a.fx) app.edit(() => { const l = app.lookSel(); if (l) l.fx = { ...DEFAULT_FX(), ...a.fx }; });
     return { surface: s.name, shows: a.name };
   },

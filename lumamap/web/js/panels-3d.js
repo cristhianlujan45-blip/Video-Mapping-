@@ -106,7 +106,7 @@ function facePicker(app, o, slot, faceId) {
   const P = app.S.project, sc = M.currentScene(P);
   const apply = (a, all) => {
     const ids = all ? Object.values(o.faces) : [faceId];
-    app.edit(() => { for (const id of ids) sc.looks[id] = M.createLook({ type: "gen", gen: a.gen, color: a.color, color2: a.color2, speed: a.speed, scale: a.scale }); });
+    app.edit(() => { for (const id of ids) sc.looks[id] = M.createLook(M.sourceOfAnim(a)); });
     toast(`${a.name} · ${all ? "todas las caras" : M.SLOT_NAMES[slot] || slot}`);
   };
   let all = false;

@@ -883,14 +883,14 @@ A.goAll = (dur = S.liveFade) => {
 };
 /** Animación al azar del catálogo como siguiente (y opcionalmente entra ya). */
 A.randomNext = (id, goNow = false) => {
-  const list = M.ANIM_LIBRARY.filter(a => a.cat !== "Calibración");
   const cur = lookOfId(id).source;
+  // En una superficie interactiva (cuerpo) solo valen generadores (la animación de dentro), no shaders.
+  const body = cur.type === "body" && cur.bodyMode !== "persona";
+  const list = M.ANIM_LIBRARY.filter(a => a.cat !== "Calibración" && (a.shader ? !body && !getShader(a.shader)?.isf?.usesCamera : true));
   let a;
-  do a = list[Math.floor(Math.random() * list.length)]; while (list.length > 1 && a.gen === cur.gen && a.color === cur.color);
-  const anim = { gen: a.gen, color: a.color, color2: a.color2, speed: a.speed, scale: a.scale };
-  // En una superficie interactiva (cuerpo) cambia la animación de dentro, no la cámara.
-  if (cur.type === "body" && cur.bodyMode !== "persona") A.setNext(id, { source: { ...cur, ...anim } });
-  else A.setNext(id, { source: { type: "gen", ...anim }, fx: a.fx || null });
+  do a = list[Math.floor(Math.random() * list.length)]; while (list.length > 1 && (a.shader ? a.shader === cur.shaderId : a.gen === cur.gen && a.color === cur.color));
+  if (body) A.setNext(id, { source: { ...cur, gen: a.gen, color: a.color, color2: a.color2, speed: a.speed, scale: a.scale } });
+  else A.setNext(id, { source: M.sourceOfAnim(a), fx: a.fx || null });
   if (goNow) A.go(id);
   return a;
 };

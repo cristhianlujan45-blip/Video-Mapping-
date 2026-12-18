@@ -58,15 +58,18 @@ export function runAction(app, a) {
     }
     case "anim": {
       const item = ANIM_LIBRARY.find(x => x.name.toLowerCase() === String(a.name || "").toLowerCase()) || null;
-      const gen = item?.gen || (GENERATORS.find(g => g.id === a.gen || g.name.toLowerCase() === String(a.gen || "").toLowerCase())?.id);
-      if (!gen) throw new Error("No existe la animación: " + (a.name || a.gen));
+      // Las animaciones de los paquetes (🧩) son shaders, no generadores: van como «shader».
+      const shaderId = item?.shader || null;
+      const gen = shaderId ? null : item?.gen || (GENERATORS.find(g => g.id === a.gen || g.name.toLowerCase() === String(a.gen || "").toLowerCase())?.id);
+      if (!gen && !shaderId) throw new Error("No existe la animación: " + (a.name || a.gen));
       const sc = currentScene(P);
       for (const id of surfacesOf(app, a.surface)) {
         const look = lookOf(sc, id);
-        Object.assign(look.source, { type: "gen", gen, ...(item ? { color: item.color, color2: item.color2, speed: item.speed, scale: item.scale } : {}) });
+        if (shaderId) look.source = { type: "shader", shaderId, shaderParams: {}, speed: 1 };
+        else Object.assign(look.source, { type: "gen", gen, ...(item ? { color: item.color, color2: item.color2, speed: item.speed, scale: item.scale } : {}) });
       }
       app.changed({ panel: true }); app.commitSoon();
-      return "Animación: " + (item?.name || gen);
+      return "Animación: " + (item?.name || gen || shaderId);
     }
     case "lightfx": {
       // Todas las luces (tiras, matrices, focos) pasan a ese efecto de la biblioteca.
