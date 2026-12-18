@@ -805,8 +805,16 @@ app.whenReady().then(() => {
     return new Response(fs.readFileSync(file), { headers: { "content-type": MIME[path.extname(file)] || "application/octet-stream" } });
   });
   // Micrófono (audio reactivo), cámara, MIDI y pantalla completa sin preguntar: es una app local.
-  const allowed = new Set(["media", "fullscreen", "midi", "clipboard-sanitized-write", "window-management", "serial"]);
-  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(allowed.has(perm)));
+  // Desde Chromium 124 todo Web MIDI (aunque se pida sin sysex) pasa por el permiso «midiSysex»: sin él,
+  // requestMIDIAccess falla con «Permission to use Web MIDI API was not granted» y ningún controlador llega.
+  const allowed = new Set(["media", "fullscreen", "midi", "midiSysex", "clipboard-sanitized-write", "window-management", "serial"]);
+  const deniedLogged = new Set();
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => {
+    const ok = allowed.has(perm);
+    // Un permiso denegado se apunta una vez en el registro: así un fallo así no vuelve a pasar en silencio.
+    if (!ok && !deniedLogged.has(perm)) { deniedLogged.add(perm); log("warn", `Permiso denegado: ${perm}`); }
+    cb(ok);
+  });
   session.defaultSession.setPermissionCheckHandler((_wc, perm) => allowed.has(perm));
   // Interfaces USB-DMX (Web Serial): se elige sola la que parezca DMX (chip FTDI o nombre), sin diálogos.
   session.defaultSession.setDevicePermissionHandler((d) => d.deviceType === "serial");
