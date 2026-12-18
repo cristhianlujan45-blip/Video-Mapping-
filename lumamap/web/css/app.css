@@ -1584,3 +1584,68 @@ body.mapmode #layerbar [data-map]:hover{outline-color:var(--acc-hi);background-c
 #layerbar .mapb{display:none;}
 body.mapmode #layerbar .mapb{display:block;position:absolute;left:2px;top:2px;max-width:calc(100% - 4px);font-size:9.5px;font-weight:800;line-height:1.2;padding:1px 4px;border-radius:3px;background:#3ddc84;color:#04170e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1;pointer-events:none;}
 body.mapmode #layerbar .lbcolbtn,body.mapmode #layerbar .lbout .btn,body.mapmode #layerbar .lbname .btn{position:relative;}
+
+/* ======================================================================
+   Modo directo (F9): la mesa de clips manda. Arriba las capas con casillas
+   grandes (16:9), debajo la vista, abajo tu controlador dibujado tal cual es
+   (pads a la izquierda, perillas a la derecha, como el MPK mini) y a la derecha
+   la salida y los ajustes de lo elegido.
+   ====================================================================== */
+#ctlstrip{display:none;}
+.tb.livebtn{width:auto;padding:0 12px;gap:6px;display:flex;align-items:center;font-weight:700;font-size:13px;}
+.tb.livebtn.on{background:var(--soft);color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset;}
+@media (max-width:900px){ #top .tb.livebtn span{display:none;} }
+
+body.rlayout.live #layerbar{order:1;flex:0 0 auto;height:46vh;max-height:none;border-top:0;border-bottom:1px solid var(--line);}
+body.rlayout.live #layerbar.sized{height:var(--lbh);}
+body.rlayout.live #lbsplit{order:2;}
+body.rlayout.live #stage{order:3;flex:1 1 0;min-height:160px;}
+body.rlayout.live #ctlstrip{order:4;}
+body.rlayout.live .lblist{flex:1;}
+body.rlayout.live .lbname{width:220px;}
+body.rlayout.live .lbrow.ingroup .lbname{width:206px;}
+body.rlayout.live .lbcolbtn{flex:1 1 0;width:auto;max-width:190px;height:30px;font-size:13px;}
+body.rlayout.live .lbcell{flex:1 1 0;width:auto;max-width:190px;height:auto;aspect-ratio:16/9;border-radius:8px;}
+body.rlayout.live .lbcell .nm{font-size:11.5px;padding:2px 5px;}
+body.rlayout.live .lbcell.live{box-shadow:0 0 0 1px #3ddc84 inset,0 0 18px rgba(61,220,132,.35);}
+
+body.rlayout.live #ctlstrip{display:flex;flex-direction:column;flex:none;gap:6px;padding:8px 12px 10px;background:var(--bg2);border-top:1px solid var(--line);}
+.cs-head{display:flex;align-items:center;gap:10px;min-width:0;}
+.cs-led{width:9px;height:9px;border-radius:50%;background:var(--bg4);flex:none;}
+.cs-led.on{background:#3ddc84;box-shadow:0 0 8px #3ddc84;}
+.cs-dev{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cs-bank{display:inline-flex;background:var(--bg3);border-radius:8px;padding:2px;gap:2px;}
+.cs-bank button{font-size:12px;padding:3px 10px;border-radius:6px;color:var(--dim);}
+.cs-bank button.on{background:var(--bg4);color:var(--tx);}
+.cs-btn{font-size:12px;padding:5px 10px;border-radius:7px;background:var(--bg3);border:1px solid var(--line);color:var(--tx);}
+.cs-btn:hover{border-color:var(--acc);}
+.cs-btn:focus-visible,.cs-pad:focus-visible,.cs-knob:focus-visible,.cs-bank button:focus-visible{outline:2px solid var(--acc);outline-offset:2px;}
+.cs-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:center;}
+/* Pads: 4 × 2, de goma, como en el controlador. */
+.cs-pads{order:-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+.cs-pad{position:relative;height:46px;border-radius:9px;background:linear-gradient(180deg,var(--bg4),var(--bg3));border:1px solid var(--line2);
+  display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:4px 7px;text-align:left;min-width:0;
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.35);transition:background .25s,box-shadow .25s;}
+.cs-pad .cs-num{position:absolute;top:3px;right:6px;font-size:10px;color:var(--dim);}
+.cs-pad .cs-lab{font-size:11.5px;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cs-pad.free{background:var(--bg2);border-style:dashed;}
+.cs-pad.free .cs-lab{color:var(--dim);font-weight:400;}
+.cs-pad.lit{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);}
+.cs-pad.hit{background:var(--acc);color:var(--on-acc);box-shadow:0 0 20px var(--glow),inset 0 0 0 1px var(--acc-hi);transition:none;}
+.cs-pad.hit .cs-num{color:var(--on-acc);}
+/* Perillas: 4 × 2, con un arco de 270° que muestra el valor del parámetro. */
+.cs-knobs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 8px;}
+.cs-knob{display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;column-gap:6px;text-align:left;padding:2px;border-radius:8px;min-width:0;}
+.cs-knob:hover{background:var(--bg3);}
+.cs-ring{grid-row:1 / 3;width:40px;height:40px;}
+.cs-track,.cs-val{fill:none;stroke-width:4;stroke-linecap:round;transform:rotate(135deg);transform-origin:22px 22px;}
+.cs-track{stroke:var(--bg4);stroke-dasharray:75 100;}
+.cs-val{stroke:var(--acc);stroke-dasharray:calc(var(--v,0) * 75) 100;}
+.cs-tick{stroke:var(--tx);stroke-width:2.5;stroke-linecap:round;transform:rotate(calc(-135deg + var(--v,0) * 270deg));transform-origin:22px 22px;}
+.cs-knob .cs-num{font-size:10px;color:var(--dim);align-self:end;}
+.cs-knob .cs-lab{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:start;}
+.cs-knob.free .cs-val,.cs-knob.free .cs-tick{opacity:.25;}
+.cs-knob.free .cs-lab{color:var(--dim);font-weight:400;}
+.cs-knob.hit .cs-val{stroke:var(--acc-hi);filter:drop-shadow(0 0 4px var(--acc));}
+@media (max-width:1300px){ .cs-knob{grid-template-columns:34px minmax(0,1fr);} .cs-ring{width:34px;height:34px;} .cs-pad{height:40px;} }
+@media (prefers-reduced-motion:reduce){ .cs-pad{transition:none;} }

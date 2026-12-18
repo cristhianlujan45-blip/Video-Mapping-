@@ -211,7 +211,7 @@ function buildMenu() {
     ] },
     { label: "Ver", submenu: [
       cmd("Encajar vista", "fit", "Home"), cmd("Acercar", "zoomIn", "+"), cmd("Alejar", "zoomOut", "-"),
-      cmd("Vista previa sin guías", "preview", "V"),
+      cmd("Vista previa sin guías", "preview", "V"), cmd("Modo directo (VJ)", "live", "F9"),
       { type: "separator" },
       cmd("Panel Añadir", "tab-add"), cmd("Panel Animaciones", "tab-anim"), cmd("Panel En vivo", "tab-live"), cmd("Panel Contenido", "tab-content"), cmd("Panel Efectos", "tab-fx"),
       cmd("Panel Forma", "tab-shape"), cmd("Panel Capas", "tab-layers"), cmd("Panel Escenas", "tab-scenes"), cmd("Panel Audio y ritmo", "tab-audio"),

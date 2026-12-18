@@ -123,6 +123,8 @@ export function buildCommands(app) {
   add("Conexiones", "remote", "Control desde el móvil y OSC", () => A.remoteInfo(), { ic: "live" });
   add("Show", "emergency", "EMERGENCIA: salida segura inmediata", A.emergency, { keys: "Ctrl+Shift+E", ic: "blackout" });
   add("Show", "perfMode", "Modo actuación (pantalla limpia, sin ediciones)", () => A.togglePerfMode(), { keys: "F10", ic: "live" });
+  add("Ver", "live", "Modo directo (mesa de clips grande y tu controlador)", () => A.toggleLive(), { keys: "F9", ic: "knob" });
+  add("Conexiones", "mpkMap", "Cargar el mapa del MPK mini (pads → columnas, perillas → brillo y efectos)", () => A.loadMpkMap(), { ic: "midi" });
   add("Ver", "nodes", "Redes de nodos (editor como TouchDesigner)", () => app.openNetwork(), { ic: "layers" });
   add("Ver", "chain", "Cadena de cada superficie (vista simple de nodos)", () => app.openNodes(), { ic: "layers" });
   add("Ver", "news", "Novedades de esta versión", () => app.openNews?.(), { ic: "info" });

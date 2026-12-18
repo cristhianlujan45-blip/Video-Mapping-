@@ -30,6 +30,7 @@ import {
 } from "./math.js";
 import { detectFromImageFile } from "./automap.js";
 import { MidiDriver } from "./midi.js";
+import { renderCtlstrip, paintCtlstrip, loadMpkMap, autoMapMpk } from "./ctlstrip.js";
 import { GamepadHub, basicPadMap, padControlName } from "./gamepad.js";
 import { openGifSearch } from "./panels-gif.js";
 import { openHologram } from "./panels-hologram.js";
@@ -2042,6 +2043,33 @@ A.loadBasicPadMap = (device = "*") => {
   app.paramMappingsChanged();
   toast(`${device === "*" ? "Todos los mandos" : device}: A = GO · B = anterior · X = play · Y = apagón · LB/RB = escenas · RT = bajar brillo`);
 };
+/** Mapa listo del MPK mini (pads → columnas, banco B → directo, perillas → brillo, capa y efectos). */
+A.loadMpkMap = () => {
+  loadMpkMap(app, M.normalizeMapping);
+  if (liveOn()) drawCtlstrip();
+  toast("Mapa MPK mini cargado: pads 1-8 lanzan las columnas, perillas = brillo, capa y efectos");
+};
+/** Modo directo (F9): la mesa de clips grande arriba, la vista y la salida debajo, y tu controlador en pantalla. */
+const liveOn = () => document.body.classList.contains("live");
+function drawCtlstrip() {
+  renderCtlstrip(app, { onMap: () => A.loadMpkMap(), onEdit: () => { if (!S.pro) A.togglePro(); openTab("control"); } });
+}
+function setLive(on) {
+  document.body.classList.toggle("live", on);
+  try { localStorage.setItem("lumamap:live", on ? "1" : "0"); } catch {}
+  const b = document.querySelector('#top [data-act="live"]');
+  if (b) { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+  if (on) {
+    if (midi?.supported && !midi.active) A.midi({ quiet: true }).catch(() => {});
+    drawCtlstrip();
+  }
+  renderBar();
+  dispatchEvent(new Event("resize"));   // la vista cambia de tamaño
+}
+A.toggleLive = () => {
+  if (!bigLayout()) return toast("El modo directo necesita una ventana grande (1100 × 640 o más)");
+  setLive(!liveOn());
+};
 app.audio = () => audio;
 
 /* ======================================================================
@@ -3617,6 +3645,8 @@ function buildChrome() {
   if (nwb) nwb.innerHTML = icon("gift") + "<span>Novedades</span>";
   const tub = document.querySelector('[data-act="tutorial"]');
   if (tub) tub.innerHTML = icon("school") + "<span>Tutorial</span>";
+  const lvb = document.querySelector('[data-act="live"]');
+  if (lvb) lvb.innerHTML = icon("knob") + "<span>Directo</span>";
   document.querySelectorAll("#top [data-act]").forEach(b => b.addEventListener("click", () => {
     const a = b.dataset.act;
     if (a === "menu") openTab("menu");
@@ -3632,6 +3662,7 @@ function buildChrome() {
     else if (a === "news") openNews(app);
     else if (a === "tutorial") app.startTutorial?.();
     else if (a === "record") A.record();
+    else if (a === "live") A.toggleLive();
   }));
   buildDock();
   applyLayout();
@@ -3640,6 +3671,8 @@ function buildChrome() {
   renderMonitor();
   // Qué clip suena en la franja de capas (sin redibujarla entera).
   setInterval(() => { if (bigLayout()) paintLayerbar(document.getElementById("layerbar"), app); }, 200);
+  // Perillas y pads del controlador en pantalla: ~16 veces por segundo para que el destello del pad se vea.
+  setInterval(() => { if (liveOn() && !document.hidden) paintCtlstrip(app); }, 60);
   const vb = $("#viewbar");
   vb.append(
     Object.assign(btn({ ic: "fit", title: "Ajustar vista", onClick: () => fitView() }), { id: "vbFit" }),
@@ -3906,6 +3939,11 @@ function applyLayout() {
   applyLayout.done = true;
   document.body.classList.toggle("rlayout", big);
   $("#panel").classList.toggle("open", !!S.tab || big);
+  // El modo directo solo cabe en la pantalla grande; se recuerda entre sesiones.
+  let wantLive = false;
+  try { wantLive = localStorage.getItem("lumamap:live") === "1"; } catch {}
+  if (big && wantLive && !liveOn()) setLive(true);
+  else if (!big && liveOn()) document.body.classList.remove("live");
   renderPanel(); renderBar();
 }
 app.bigLayout = bigLayout;
@@ -4789,7 +4827,12 @@ async function init() {
   setInterval(() => { if (document.hidden) pads.poll(); }, 50);
   midi = app.midiDriver = new MidiDriver({
     onInput: (ev) => params.input(ev),
-    onStatus: () => { if (S.tab === "control") renderPanel(); },
+    onStatus: () => {
+      // Un MPK mini recién conectado en un proyecto sin mapeos MIDI: se le pone su mapa y listo para tocar.
+      autoMapMpk(app, M.normalizeMapping, toast);
+      if (liveOn()) drawCtlstrip();
+      if (S.tab === "control") renderPanel();
+    },
     onClock: ({ bpm }) => { const sy = S.project.settings.control.sync; if (sy?.clockIn && Math.abs(bpm - (S.project.settings.bpm || 120)) >= 0.5) { S.project.settings.bpm = Math.round(audio.setBpm(bpm) * 10) / 10; } },
     onTransport: (t) => { const sy = S.project.settings.control.sync; if (!sy?.transportIn) return; if (t === "start") { A.restart(); if (!S.playing) A.togglePlay(); } else if (t === "continue") { if (!S.playing) A.togglePlay(); } else if (t === "stop" && S.playing) A.togglePlay(); },
     onTimecode: (tc) => { S.timecode = tc; show?.external_("mtc", tc); },
